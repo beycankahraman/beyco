@@ -1,5 +1,6 @@
 build/
 *.snap
+*.deb
 *.log
 *.user
 .vscode/

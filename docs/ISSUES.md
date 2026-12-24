@@ -23,8 +23,8 @@ Tracking major feature milestones and platform support for **Beyco**.
 ## BEY-3: Debian Native Packaging & Multi-Distro Linux Support
 - **Title:** Debian (`.deb` / Flatpak) Packaging & Multi-Distro Support
 - **Description:** Add Debian packaging (`debian/` / CPack `.deb` generator) and/or Flathub Flatpak manifest so Beyco installs natively on Debian 12/13, Linux Mint, Fedora, and Arch without requiring Snap. Verify compatibility with PipeWire and optional PulseAudio fallback on older Debian environments.
-- **Status:** Planned
-- **CompleteTime:** -
+- **Status:** Completed
+- **CompleteTime:** 2026-12-24 23:53 (CPack `.deb` packaging with `dpkg-shlibdeps` + automated GitHub Actions Debian 13 & Ubuntu 24.04 `.deb` release workflow)
 
 ---
 

@@ -113,7 +113,42 @@ target_compile_options(beyco PRIVATE
 )
 
 include(GNUInstallDirs)
+set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
+    OWNER_READ OWNER_WRITE OWNER_EXECUTE
+    GROUP_READ GROUP_EXECUTE
+    WORLD_READ WORLD_EXECUTE
+)
 install(TARGETS beyco RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES assets/net.beycan.beyco.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES assets/beyco.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES assets/beyco.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+install(FILES LICENSE THIRD_PARTY_LICENSES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+install(DIRECTORY gnome-extension/
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/beyco/gnome-extension
+    USE_SOURCE_PERMISSIONS
+)
+
+# Debian (.deb) packaging via CPack (`cmake --build build && cpack --config build/CPackConfig.cmake -G DEB`)
+set(CPACK_PACKAGE_NAME "beyco")
+set(CPACK_PACKAGE_VENDOR "Beycan Kahraman")
+set(CPACK_PACKAGE_CONTACT "Beycan Kahraman <https://github.com/beycankahraman/beyco/issues>")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/beycankahraman/beyco")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Real-time OpenGL 3.3 system audio spectrum visualizer")
+set(CPACK_PACKAGE_DESCRIPTION "Beyco is a lightweight, hardware-accelerated system audio spectrum visualizer built with C++20, Qt 6, OpenGL 3.3 Core, and native PipeWire.\nFeatures 20 GPU-accelerated visualization styles including true stereo (L/R), mirror reflections, LED matrices, particle sparks, lightning rings, radial waves, multi-monitor switching, and optional GNOME Shell live wallpaper mode.")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
+set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
+set(CPACK_PACKAGE_VERSION_PATCH ${PROJECT_VERSION_PATCH})
+
+set(CPACK_GENERATOR "DEB")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Beycan Kahraman <https://github.com/beycankahraman/beyco/issues>")
+set(CPACK_DEBIAN_PACKAGE_SECTION "sound")
+set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-wayland, libpipewire-0.3-modules, pipewire")
+set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/beycankahraman/beyco")
+set(CPACK_DEBIAN_COMPRESSION_TYPE "xz")
+set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
+
+include(CPack)
