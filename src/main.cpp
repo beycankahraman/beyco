@@ -7,9 +7,11 @@
 #include "ui/TrayManager.h"
 
 #include <QApplication>
+#include <QDir>
 #include <QIcon>
 #include <QLoggingCategory>
 #include <QScreen>
+#include <QStandardPaths>
 #include <algorithm>
 #include <csignal>
 
@@ -45,7 +47,9 @@ QString formatScreenLabel(const QList<QScreen*>& screens, int index) {
 int main(int argc, char* argv[]) {
     // Silence benign Qt 6.10 Wayland/portal duplicate-registration chatter in terminal output
     QLoggingCategory::setFilterRules(
-        QStringLiteral("qt.qpa.services.warning=false\nqt.qpa.wayland.textinput.warning=false"));
+        QStringLiteral("qt.qpa.services.warning=false\n"
+                       "qt.qpa.wayland.textinput.warning=false\n"
+                       "qt.qpa.theme.gnome.warning=false"));
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Beyco"));
@@ -72,7 +76,10 @@ int main(int argc, char* argv[]) {
 
     beyco::CanvasWindow canvas(&audio);
     if (app.arguments().contains(QStringLiteral("--debug"))) {
-        canvas.setDebugLogging(true, QStringLiteral("/home/beycan/Projects/beyco/beyco_debug.log"));
+        const QString logPath =
+            QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                .filePath(QStringLiteral("beyco_debug.log"));
+        canvas.setDebugLogging(true, logPath);
     }
     beyco::ControlPopup popup;
     beyco::TrayManager tray;
