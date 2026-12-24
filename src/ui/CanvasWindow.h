@@ -6,6 +6,7 @@
 #include "render/ShaderProgram.h"
 #include "styles/IVisualizerStyle.h"
 
+#include <QDBusServiceWatcher>
 #include <QElapsedTimer>
 #include <QOpenGLFunctions_3_3_Core>
 #include <QOpenGLWindow>
@@ -36,7 +37,8 @@ public:
     void setBarCount(int barCount);
     void setOpacityPercent(int opacityPercent);
     void setDebugLogging(bool enabled, const QString& logPath = {});
-    void applyScreen(QScreen* targetScreen);
+    void applyScreen(QScreen* targetScreen, int screenIndex = 0);
+    bool isWallpaperBridgeActive() const { return m_bridgeActive; }
 
 signals:
     void stepStyleRequested(int delta);
@@ -55,6 +57,8 @@ private slots:
 
 private:
     void updateTimerCadence(bool idle);
+    void detectWallpaperBridge();
+    void setBridgeActive(bool active);
 
     AudioCapture* m_audio = nullptr;
     SpectrumAnalyzer m_analyzer;
@@ -77,7 +81,11 @@ private:
     bool m_sleeping = false;
     bool m_forceRedraw = true;
     bool m_debugLogging = false;
+    bool m_bridgeActive = false;
     int m_screenSwitchSeq = 0;
+    int m_currentScreenIndex = 0;
+    QScreen* m_currentScreen = nullptr;
+    QDBusServiceWatcher* m_bridgeWatcher = nullptr;
     std::FILE* m_logFile = nullptr;
     std::size_t m_lastLoggedCb = 0;
     int m_debugPaintTicks = 0;

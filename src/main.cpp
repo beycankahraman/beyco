@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QIcon>
+#include <QLoggingCategory>
 #include <QScreen>
 #include <algorithm>
 #include <csignal>
@@ -42,6 +43,10 @@ QString formatScreenLabel(const QList<QScreen*>& screens, int index) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+    // Silence benign Qt 6.10 Wayland/portal duplicate-registration chatter in terminal output
+    QLoggingCategory::setFilterRules(
+        QStringLiteral("qt.qpa.services.warning=false\nqt.qpa.wayland.textinput.warning=false"));
+
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Beyco"));
     app.setOrganizationName(QStringLiteral("Beycan.Net"));
@@ -111,7 +116,7 @@ int main(int argc, char* argv[]) {
         const auto screens = QApplication::screens();
         const int scrIdx = findScreenIndex(screens, cfg.screenName);
         if (scrIdx >= 0) {
-            canvas.applyScreen(screens[scrIdx]);
+            canvas.applyScreen(screens[scrIdx], scrIdx);
         }
         syncAllUi();
     };
@@ -156,7 +161,7 @@ int main(int argc, char* argv[]) {
         const int cur = std::max(0, findScreenIndex(screens, configMgr.config().screenName));
         const int next = ((cur + delta) % screens.size() + screens.size()) % screens.size();
         configMgr.setScreenName(screens[next]->name());
-        canvas.applyScreen(screens[next]);
+        canvas.applyScreen(screens[next], next);
         syncAllUi();
     };
 

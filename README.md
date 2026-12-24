@@ -34,5 +34,23 @@ cmake --build build -j"$(nproc)"
 ./build/beyco
 ```
 
+## GNOME Shell Live Wallpaper Mode (Optional — Ubuntu 26.04 / GNOME 46–50)
+To place Beyco permanently behind desktop icons and normal windows on GNOME Wayland with full mouse click-through:
+
+```bash
+./gnome-extension/install.sh
+```
+
+Log out and log back in once so GNOME Shell discovers the new extension, then enable it:
+
+```bash
+gnome-extensions enable beyco-desktop-bridge@beycan.net
+```
+
+Beyco automatically detects the active bridge over session D-Bus (`net.beycan.BeycoBridge`), switches to full-monitor click-through wallpaper mode, and hides itself from Overview and Alt+Tab.
+
+## Roadmap & Issues
+See [docs/ISSUES.md](docs/ISSUES.md) for tracked milestones (`BEY-1`..`BEY-4`).
+
 ## License
 MIT License — see [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

@@ -19,6 +19,7 @@ find_package(Qt6 REQUIRED COMPONENTS
     Widgets
     OpenGL
     Network
+    DBus
 )
 
 find_package(OpenGL REQUIRED)
@@ -85,6 +86,7 @@ target_link_libraries(beyco PRIVATE
     Qt6::Widgets
     Qt6::OpenGL
     Qt6::Network
+    Qt6::DBus
     OpenGL::GL
     PkgConfig::PIPEWIRE
 )

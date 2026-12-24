@@ -51,7 +51,7 @@ private:
         QPushButton* nextBtn = nullptr;
     };
 
-    StepRow createStepRow(const QString& title, QWidget* container);
+    StepRow createStepRow(const QString& title, QWidget* container, bool autoRepeat = false, int repeatIntervalMs = 95);
 
     StepRow m_styleRow;
     StepRow m_barRow;

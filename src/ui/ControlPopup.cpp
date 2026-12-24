@@ -44,12 +44,12 @@ ControlPopup::ControlPopup(QWidget* parent)
     m_permBanner->setVisible(false);
     layout->addWidget(m_permBanner);
 
-    // 5 selector rows with left/right arrows
-    m_styleRow = createStepRow(QStringLiteral("Style"), card);
-    m_barRow = createStepRow(QStringLiteral("Bar Count"), card);
-    m_opacityRow = createStepRow(QStringLiteral("Opacity"), card);
-    m_audioRow = createStepRow(QStringLiteral("Audio Output"), card);
-    m_screenRow = createStepRow(QStringLiteral("Display"), card);
+    // 5 selector rows with left/right arrows (hold-to-repeat enabled on Style, Bar Count, Opacity!)
+    m_styleRow = createStepRow(QStringLiteral("Style"), card, true, 160);
+    m_barRow = createStepRow(QStringLiteral("Bar Count"), card, true, 75);
+    m_opacityRow = createStepRow(QStringLiteral("Opacity"), card, true, 85);
+    m_audioRow = createStepRow(QStringLiteral("Audio Output"), card, false);
+    m_screenRow = createStepRow(QStringLiteral("Display"), card, false);
 
     layout->addWidget(m_styleRow.prevBtn->parentWidget());
     layout->addWidget(m_barRow.prevBtn->parentWidget());
@@ -157,7 +157,8 @@ ControlPopup::ControlPopup(QWidget* parent)
     )"));
 }
 
-ControlPopup::StepRow ControlPopup::createStepRow(const QString& title, QWidget* container) {
+ControlPopup::StepRow ControlPopup::createStepRow(const QString& title, QWidget* container,
+                                                  bool autoRepeat, int repeatIntervalMs) {
     auto* rowWidget = new QWidget(container);
     auto* rowLayout = new QHBoxLayout(rowWidget);
     rowLayout->setContentsMargins(0, 0, 0, 0);
@@ -180,6 +181,15 @@ ControlPopup::StepRow ControlPopup::createStepRow(const QString& title, QWidget*
     nextBtn->setObjectName(QStringLiteral("arrowBtn"));
     nextBtn->setCursor(Qt::PointingHandCursor);
     nextBtn->setFocusPolicy(Qt::NoFocus);
+
+    if (autoRepeat) {
+        prevBtn->setAutoRepeat(true);
+        prevBtn->setAutoRepeatDelay(350);
+        prevBtn->setAutoRepeatInterval(repeatIntervalMs);
+        nextBtn->setAutoRepeat(true);
+        nextBtn->setAutoRepeatDelay(350);
+        nextBtn->setAutoRepeatInterval(repeatIntervalMs);
+    }
 
     rowLayout->addWidget(titleLbl);
     rowLayout->addWidget(prevBtn);

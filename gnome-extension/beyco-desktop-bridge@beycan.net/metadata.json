@@ -1,0 +1,8 @@
+{
+    "uuid": "beyco-desktop-bridge@beycan.net",
+    "name": "Beyco Desktop Wallpaper Bridge",
+    "description": "Places the Beyco OpenGL audio visualizer behind desktop icons and normal windows as a true live wallpaper on GNOME Wayland.",
+    "shell-version": ["46", "47", "48", "49", "50"],
+    "version": 1,
+    "url": "https://github.com/beycankahraman/beyco"
+}
