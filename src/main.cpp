@@ -50,7 +50,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Beyco"));
     app.setOrganizationName(QStringLiteral("Beycan.Net"));
-    app.setApplicationVersion(QStringLiteral("1.0.0"));
+    app.setApplicationVersion(QStringLiteral(BEYCO_VERSION));
     app.setDesktopFileName(QStringLiteral("net.beycan.beyco"));
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/beyco.png")));
     app.setQuitOnLastWindowClosed(false);
@@ -104,8 +104,6 @@ int main(int argc, char* argv[]) {
         popup.updateOpacityText(cfg.opacityPercent);
         popup.updateAudioDeviceText(audioName, audio.hasPermissionError());
         popup.updateScreenText(screenLabel);
-
-        tray.updateSummary(styleText, cfg.barCount, cfg.opacityPercent, audioName, screenLabel);
     };
 
     auto applyCurrentConfig = [&]() {
@@ -191,11 +189,6 @@ int main(int argc, char* argv[]) {
 
     // Wire Tray signals
     QObject::connect(&tray, &beyco::TrayManager::toggleControlsRequested, toggleControls);
-    QObject::connect(&tray, &beyco::TrayManager::styleStep, stepStyle);
-    QObject::connect(&tray, &beyco::TrayManager::barCountStep, stepBarCount);
-    QObject::connect(&tray, &beyco::TrayManager::opacityStep, stepOpacity);
-    QObject::connect(&tray, &beyco::TrayManager::audioDeviceStep, stepAudioDevice);
-    QObject::connect(&tray, &beyco::TrayManager::screenStep, stepScreen);
     QObject::connect(&tray, &beyco::TrayManager::quitRequested, quitApp);
 
     // Wire Canvas shortcuts & SingleInstance re-launch

@@ -91,6 +91,10 @@ target_link_libraries(beyco PRIVATE
     PkgConfig::PIPEWIRE
 )
 
+target_compile_definitions(beyco PRIVATE
+    BEYCO_VERSION="${PROJECT_VERSION}"
+)
+
 if(KISSFFT_FOUND)
     target_link_libraries(beyco PRIVATE PkgConfig::KISSFFT)
     target_compile_definitions(beyco PRIVATE BEYCO_USE_KISSFFT=1)

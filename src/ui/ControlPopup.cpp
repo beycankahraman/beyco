@@ -30,10 +30,18 @@ ControlPopup::ControlPopup(QWidget* parent)
     layout->setContentsMargins(14, 12, 14, 12);
     layout->setSpacing(8);
 
-    // Subtle header
+    // Subtle header row: BEYCO on left, version badge on right
+    auto* headerRow = new QHBoxLayout();
+    headerRow->setContentsMargins(0, 0, 0, 2);
     auto* header = new QLabel(QStringLiteral("BEYCO"), card);
     header->setObjectName(QStringLiteral("brandHeader"));
-    layout->addWidget(header);
+    auto* verLabel = new QLabel(QStringLiteral("v%1").arg(QApplication::applicationVersion()), card);
+    verLabel->setObjectName(QStringLiteral("versionLabel"));
+    verLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    headerRow->addWidget(header);
+    headerRow->addStretch(1);
+    headerRow->addWidget(verLabel);
+    layout->addLayout(headerRow);
 
     // Optional permission notice banner (hidden unless audio-record is denied in Snap)
     m_permBanner = new QLabel(
@@ -95,7 +103,11 @@ ControlPopup::ControlPopup(QWidget* parent)
             font-size: 11px;
             font-weight: 700;
             letter-spacing: 2px;
-            padding-bottom: 2px;
+        }
+        #versionLabel {
+            color: #64748b;
+            font-size: 10px;
+            font-weight: 600;
         }
         #permBanner {
             background-color: rgba(217, 119, 6, 50);
