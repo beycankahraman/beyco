@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(beyco
-    VERSION 1.0.0
+    VERSION 1.0.1
     DESCRIPTION "Real-time OpenGL system audio spectrum visualizer for Ubuntu"
     LANGUAGES CXX
 )

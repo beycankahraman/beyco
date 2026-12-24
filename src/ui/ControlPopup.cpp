@@ -19,7 +19,7 @@ ControlPopup::ControlPopup(QWidget* parent)
     setWindowTitle(QStringLiteral("Beyco Controls"));
     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_TranslucentBackground, true);
-    setFixedWidth(382);
+    setFixedWidth(456);
 
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(6, 6, 6, 6);
@@ -141,7 +141,8 @@ ControlPopup::ControlPopup(QWidget* parent)
             color: #94a3b8;
             font-size: 12px;
             font-weight: 600;
-            min-width: 78px;
+            min-width: 96px;
+            max-width: 96px;
         }
         #rowValue {
             color: #f1f5f9;
@@ -198,6 +199,7 @@ ControlPopup::StepRow ControlPopup::createStepRow(const QString& title, QWidget*
 
     auto* titleLbl = new QLabel(title, rowWidget);
     titleLbl->setObjectName(QStringLiteral("rowTitle"));
+    titleLbl->setFixedWidth(96);
 
     auto* prevBtn = new QPushButton(QStringLiteral("◀"), rowWidget);
     prevBtn->setObjectName(QStringLiteral("arrowBtn"));
@@ -232,7 +234,9 @@ ControlPopup::StepRow ControlPopup::createStepRow(const QString& title, QWidget*
 }
 
 void ControlPopup::updateStyleText(const QString& text) {
-    m_styleRow.valueLabel->setText(text);
+    const QFontMetrics fm(m_styleRow.valueLabel->font());
+    m_styleRow.valueLabel->setText(fm.elidedText(text, Qt::ElideRight, 232));
+    m_styleRow.valueLabel->setToolTip(text);
 }
 
 void ControlPopup::updateBarCountText(int barCount) {
@@ -245,7 +249,7 @@ void ControlPopup::updateOpacityText(int opacityPercent) {
 
 void ControlPopup::updateAudioDeviceText(const QString& deviceName, bool permissionError) {
     const QFontMetrics fm(m_audioRow.valueLabel->font());
-    m_audioRow.valueLabel->setText(fm.elidedText(deviceName, Qt::ElideRight, 155));
+    m_audioRow.valueLabel->setText(fm.elidedText(deviceName, Qt::ElideRight, 232));
     m_audioRow.valueLabel->setToolTip(deviceName);
     m_permBanner->setVisible(permissionError);
     adjustSize();
@@ -253,7 +257,7 @@ void ControlPopup::updateAudioDeviceText(const QString& deviceName, bool permiss
 
 void ControlPopup::updateScreenText(const QString& screenName) {
     const QFontMetrics fm(m_screenRow.valueLabel->font());
-    m_screenRow.valueLabel->setText(fm.elidedText(screenName, Qt::ElideRight, 155));
+    m_screenRow.valueLabel->setText(fm.elidedText(screenName, Qt::ElideRight, 232));
     m_screenRow.valueLabel->setToolTip(screenName);
 }
 
