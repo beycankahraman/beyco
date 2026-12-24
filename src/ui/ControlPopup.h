@@ -10,12 +10,12 @@
 namespace beyco {
 
 // Compact 6-row floating control menu:
-//   1. Stil         [ < ] Name (i/n) [ > ]
-//   2. Bar Sayısı   [ < ] 20 Bar     [ > ]
-//   3. Opaklık      [ < ] %25        [ > ]
-//   4. Ses Çıkışı   [ < ] Device     [ > ]
-//   5. Ekran        [ < ] Ekran 1    [ > ]
-//   6. [ Uygulamayı Kapat ]
+//   1. Style        [ < ] Name (i/n) [ > ]
+//   2. Bar Count    [ < ] 20 Bars    [ > ]
+//   3. Opacity      [ < ] 80%        [ > ]
+//   4. Audio Output [ < ] Device     [ > ]
+//   5. Display      [ < ] Display 1  [ > ]
+//   6. [ Quit Beyco ]
 // Auto-hides when clicking outside (WindowDeactivate); supports arrow keys while open.
 class ControlPopup : public QWidget {
     Q_OBJECT

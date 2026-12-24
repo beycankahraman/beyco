@@ -28,11 +28,11 @@ int findScreenIndex(const QList<QScreen*>& screens, const QString& savedName) {
 
 QString formatScreenLabel(const QList<QScreen*>& screens, int index) {
     if (index < 0 || index >= screens.size()) {
-        return QStringLiteral("Ekran Yok");
+        return QStringLiteral("No Display");
     }
     QScreen* s = screens[index];
     const QSize sz = s->size();
-    return QStringLiteral("Ekran %1 (%2 · %3×%4)")
+    return QStringLiteral("Display %1 (%2 · %3×%4)")
         .arg(index + 1)
         .arg(s->name())
         .arg(sz.width())
@@ -81,7 +81,7 @@ int main(int argc, char* argv[]) {
 
         // Resolve current audio device name
         const auto devices = audio.devices();
-        QString audioName = QStringLiteral("Otomatik (Varsayılan)");
+        QString audioName = QStringLiteral("Automatic (Default)");
         for (const auto& d : devices) {
             if (d.id == cfg.audioDeviceId) {
                 audioName = d.name;

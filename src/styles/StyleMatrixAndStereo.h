@@ -11,7 +11,7 @@ namespace beyco {
 // 10. Row-Column LED Block Matrix + Floating Peak Brick
 class StyleLedMatrix final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("LED Matris"); }
+    QString displayName() const override { return QStringLiteral("LED Matrix"); }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
     void render(QOpenGLFunctions_3_3_Core& gl, const ShaderProgram& shader, const RenderFrame& frame) override;
@@ -28,7 +28,7 @@ private:
 // 11. 65/35 Mirror LED Block Matrix (horizon line at 35% from bottom + fading LED reflection)
 class StyleLedMirror final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Ayna LED Matris"); }
+    QString displayName() const override { return QStringLiteral("Mirror LED Matrix"); }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
     void render(QOpenGLFunctions_3_3_Core& gl, const ShaderProgram& shader, const RenderFrame& frame) override;
@@ -44,7 +44,7 @@ private:
 // 12. Horizontal Center-Mirrored Wave (bars expand left & right from glowing center vertical axis)
 class StyleHorizontalMirror final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Yatay Aynalı Dalga"); }
+    QString displayName() const override { return QStringLiteral("Horizontal Mirror Wave"); }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
     void render(QOpenGLFunctions_3_3_Core& gl, const ShaderProgram& shader, const RenderFrame& frame) override;
@@ -60,7 +60,7 @@ private:
 // Bass faces bass at bottom, treble faces treble at top!
 class StyleStereoHorizontal final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Stereo Yatay (L ⇄ R)"); }
+    QString displayName() const override { return QStringLiteral("Stereo Horizontal (L ⇄ R)"); }
     bool needsStereo() const override { return true; }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
@@ -79,7 +79,7 @@ private:
 // Both cast a fading mirror reflection below the 35% horizon line!
 class StyleStereoMirror final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Stereo Çift Kanat + Ayna"); }
+    QString displayName() const override { return QStringLiteral("Stereo Dual-Wing + Mirror"); }
     bool needsStereo() const override { return true; }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;

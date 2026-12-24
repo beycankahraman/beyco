@@ -16,7 +16,7 @@ namespace beyco {
 ControlPopup::ControlPopup(QWidget* parent)
     : QWidget(parent) {
     setObjectName(QStringLiteral("BeycoControlPopup"));
-    setWindowTitle(QStringLiteral("Beyco Kontrolleri"));
+    setWindowTitle(QStringLiteral("Beyco Controls"));
     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setFixedWidth(382);
@@ -37,7 +37,7 @@ ControlPopup::ControlPopup(QWidget* parent)
 
     // Optional permission notice banner (hidden unless audio-record is denied in Snap)
     m_permBanner = new QLabel(
-        QStringLiteral("Ses izni kapalı: Ayarlar → Uygulamalar → Beyco → Ses Kaydı iznini açın."),
+        QStringLiteral("Audio permission disabled: enable Settings → Apps → Beyco → Audio Record."),
         card);
     m_permBanner->setObjectName(QStringLiteral("permBanner"));
     m_permBanner->setWordWrap(true);
@@ -45,11 +45,11 @@ ControlPopup::ControlPopup(QWidget* parent)
     layout->addWidget(m_permBanner);
 
     // 5 selector rows with left/right arrows
-    m_styleRow = createStepRow(QStringLiteral("Stil"), card);
-    m_barRow = createStepRow(QStringLiteral("Bar Sayısı"), card);
-    m_opacityRow = createStepRow(QStringLiteral("Opaklık"), card);
-    m_audioRow = createStepRow(QStringLiteral("Ses Çıkışı"), card);
-    m_screenRow = createStepRow(QStringLiteral("Ekran"), card);
+    m_styleRow = createStepRow(QStringLiteral("Style"), card);
+    m_barRow = createStepRow(QStringLiteral("Bar Count"), card);
+    m_opacityRow = createStepRow(QStringLiteral("Opacity"), card);
+    m_audioRow = createStepRow(QStringLiteral("Audio Output"), card);
+    m_screenRow = createStepRow(QStringLiteral("Display"), card);
 
     layout->addWidget(m_styleRow.prevBtn->parentWidget());
     layout->addWidget(m_barRow.prevBtn->parentWidget());
@@ -64,7 +64,7 @@ ControlPopup::ControlPopup(QWidget* parent)
     layout->addWidget(divider);
 
     // 6th item: Quit application button
-    auto* quitBtn = new QPushButton(QStringLiteral("Uygulamayı Kapat"), card);
+    auto* quitBtn = new QPushButton(QStringLiteral("Quit Beyco"), card);
     quitBtn->setObjectName(QStringLiteral("quitBtn"));
     quitBtn->setCursor(Qt::PointingHandCursor);
     layout->addWidget(quitBtn);
@@ -194,11 +194,11 @@ void ControlPopup::updateStyleText(const QString& text) {
 }
 
 void ControlPopup::updateBarCountText(int barCount) {
-    m_barRow.valueLabel->setText(QStringLiteral("%1 Bar").arg(barCount));
+    m_barRow.valueLabel->setText(QStringLiteral("%1 Bars").arg(barCount));
 }
 
 void ControlPopup::updateOpacityText(int opacityPercent) {
-    m_opacityRow.valueLabel->setText(QStringLiteral("%%1").arg(opacityPercent));
+    m_opacityRow.valueLabel->setText(QStringLiteral("%1%").arg(opacityPercent));
 }
 
 void ControlPopup::updateAudioDeviceText(const QString& deviceName, bool permissionError) {

@@ -12,7 +12,7 @@ namespace beyco {
 // 15. Rotating Circular Electric Lightning Ring with Branching Bolts
 class StyleLightningRing final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Yıldırım Çemberi"); }
+    QString displayName() const override { return QStringLiteral("Lightning Ring"); }
     bool hasActiveParticles() const override { return m_activeBolts > 0; }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
@@ -48,7 +48,7 @@ private:
 // 16. Minimalist Circular Spectrum Ring (inspired by 1.webp)
 class StyleCircularSpectrum final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Dairesel Spektrum"); }
+    QString displayName() const override { return QStringLiteral("Circular Spectrum"); }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
     void render(QOpenGLFunctions_3_3_Core& gl, const ShaderProgram& shader, const RenderFrame& frame) override;
@@ -64,7 +64,7 @@ private:
 // 17. Radial Dotted Sound Wave Ring (inspired by circular dotted equalizer)
 class StyleRadialDots final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Dairesel Noktalı Dalga"); }
+    QString displayName() const override { return QStringLiteral("Radial Dotted Wave"); }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
     void render(QOpenGLFunctions_3_3_Core& gl, const ShaderProgram& shader, const RenderFrame& frame) override;
@@ -81,7 +81,7 @@ private:
 // 18. Kick Pump Core + Outer Capsule Ring + Starfield + Wave Ribbon (inspired by kick-pump.jpg)
 class StyleKickPump final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Bas Nabzı & Yıldızlar"); }
+    QString displayName() const override { return QStringLiteral("Kick Pump & Stars"); }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
     void render(QOpenGLFunctions_3_3_Core& gl, const ShaderProgram& shader, const RenderFrame& frame) override;
@@ -107,7 +107,7 @@ private:
 // 19. Expanding Audio Shockwave Ripples (inspired by Prewiev Kick&Bass.jpg)
 class StyleShockwaveRings final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Şok Dalgaları"); }
+    QString displayName() const override { return QStringLiteral("Shockwave Rings"); }
     bool hasActiveParticles() const override { return m_activeRings > 0; }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
@@ -137,7 +137,7 @@ private:
 // 20. Spectral Frequency Mandala (inspired by spectral mandala webp)
 class StyleSpectralMandala final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Spektral Mandala"); }
+    QString displayName() const override { return QStringLiteral("Spectral Mandala"); }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
     void render(QOpenGLFunctions_3_3_Core& gl, const ShaderProgram& shader, const RenderFrame& frame) override;

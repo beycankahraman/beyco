@@ -27,7 +27,7 @@ void ensurePipeWireInit() {
 AudioCapture::AudioCapture(QObject* parent)
     : QObject(parent) {
     ensurePipeWireInit();
-    m_devices.push_back({QString(), QStringLiteral("Otomatik (Varsayılan)")});
+    m_devices.push_back({QString(), QStringLiteral("Automatic (Default)")});
 }
 
 AudioCapture::~AudioCapture() {
@@ -282,7 +282,7 @@ void AudioCapture::openStreamLocked() {
 
 void AudioCapture::rebuildDeviceListLocked() {
     QVector<AudioDevice> list;
-    list.push_back({QString(), QStringLiteral("Otomatik (Varsayılan)")});
+    list.push_back({QString(), QStringLiteral("Automatic (Default)")});
     for (auto it = m_sinksByGlobalId.constBegin(); it != m_sinksByGlobalId.constEnd(); ++it) {
         list.push_back({it.value().id, it.value().name});
     }
@@ -352,7 +352,7 @@ void AudioCapture::onStreamStateChanged(void* data, int /*oldState*/, int state,
     if (st == PW_STREAM_STATE_STREAMING) {
         self->m_permissionError.store(false, std::memory_order_release);
         QMetaObject::invokeMethod(
-            self, [self]() { emit self->statusChanged(true, QStringLiteral("PipeWire bağlantısı aktif")); },
+            self, [self]() { emit self->statusChanged(true, QStringLiteral("PipeWire connected")); },
             Qt::QueuedConnection);
     } else if (st == PW_STREAM_STATE_ERROR) {
         const QString msg = QString::fromUtf8(error ? error : "PipeWire stream error");

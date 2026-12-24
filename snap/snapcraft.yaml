@@ -1,12 +1,12 @@
 name: beyco
 base: core26
 version: '1.0.0'
-summary: Ubuntu masaüstü için gerçek zamanlı OpenGL ses görselleştiricisi
+summary: Real-time OpenGL 3.3 system audio spectrum visualizer for Ubuntu
 description: |
-  Beyco, Ubuntu sistem ses çıkışını gerçek zamanlı analiz ederek donanım
-  hızlandırmalı OpenGL 3.3 Core ile akıcı spektrum çubukları çizen, çoklu
-  ekran ve sistem tepsisi destekli, düşük CPU/GPU tüketimli ücretsiz bir
-  görselleştirme uygulamasıdır.
+  Beyco is a lightweight, hardware-accelerated system audio visualizer for
+  Ubuntu built with C++20, Qt 6, OpenGL 3.3 Core, and native PipeWire.
+  Features 20 visualization styles including true stereo, mirror reflections,
+  LED matrices, radial waves, lightning rings, and multi-monitor support.
 license: MIT
 grade: stable
 confinement: strict

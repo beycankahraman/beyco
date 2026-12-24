@@ -60,7 +60,7 @@ private:
 // Ported from Style2D7: Ice Blue Bars with Golden Flying Sparks
 class StyleIceSparks final : public StyleSparksBase {
 public:
-    QString displayName() const override { return QStringLiteral("Buz Kıvılcımları"); }
+    QString displayName() const override { return QStringLiteral("Ice Sparks"); }
 protected:
     SparkTheme theme() const override;
 };
@@ -68,7 +68,7 @@ protected:
 // Ported from Style2D8: Volcanic Lava Flame Bars with Fire Embers
 class StyleVolcanoSparks final : public StyleSparksBase {
 public:
-    QString displayName() const override { return QStringLiteral("Volkan Kıvılcımları"); }
+    QString displayName() const override { return QStringLiteral("Volcano Sparks"); }
 protected:
     SparkTheme theme() const override;
 };

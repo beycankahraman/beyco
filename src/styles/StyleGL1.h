@@ -10,7 +10,7 @@ namespace beyco {
 // Ported from AIMP StyleGL1: Warm Fire / Amber Gradient Bars
 class StyleGL1 final : public IVisualizerStyle {
 public:
-    QString displayName() const override { return QStringLiteral("Ateş (Fire)"); }
+    QString displayName() const override { return QStringLiteral("Fire"); }
     bool initialize(QOpenGLFunctions_3_3_Core& gl) override;
     void release(QOpenGLFunctions_3_3_Core& gl) override;
     void render(QOpenGLFunctions_3_3_Core& gl,
