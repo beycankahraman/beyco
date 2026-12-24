@@ -104,6 +104,7 @@ int main(int argc, char* argv[]) {
         popup.updateOpacityText(cfg.opacityPercent);
         popup.updateAudioDeviceText(audioName, audio.hasPermissionError());
         popup.updateScreenText(screenLabel);
+        popup.updateModeText(cfg.wallpaperMode, canvas.isWallpaperBridgeAvailable());
     };
 
     auto applyCurrentConfig = [&]() {
@@ -111,6 +112,7 @@ int main(int argc, char* argv[]) {
         canvas.setStyleIndex(cfg.styleIndex);
         canvas.setBarCount(cfg.barCount);
         canvas.setOpacityPercent(cfg.opacityPercent);
+        canvas.setWallpaperMode(cfg.wallpaperMode);
         const auto screens = QApplication::screens();
         const int scrIdx = findScreenIndex(screens, cfg.screenName);
         if (scrIdx >= 0) {
@@ -163,6 +165,13 @@ int main(int argc, char* argv[]) {
         syncAllUi();
     };
 
+    auto toggleMode = [&]() {
+        const bool nextMode = !configMgr.config().wallpaperMode;
+        configMgr.setWallpaperMode(nextMode);
+        canvas.setWallpaperMode(nextMode);
+        syncAllUi();
+    };
+
     auto toggleControls = [&]() {
         syncAllUi();
         if (popup.isVisible()) {
@@ -185,6 +194,7 @@ int main(int argc, char* argv[]) {
     QObject::connect(&popup, &beyco::ControlPopup::opacityStep, stepOpacity);
     QObject::connect(&popup, &beyco::ControlPopup::audioDeviceStep, stepAudioDevice);
     QObject::connect(&popup, &beyco::ControlPopup::screenStep, stepScreen);
+    QObject::connect(&popup, &beyco::ControlPopup::modeToggled, toggleMode);
     QObject::connect(&popup, &beyco::ControlPopup::quitRequested, quitApp);
 
     // Wire Tray signals
@@ -195,6 +205,7 @@ int main(int argc, char* argv[]) {
     QObject::connect(&canvas, &beyco::CanvasWindow::stepStyleRequested, stepStyle);
     QObject::connect(&canvas, &beyco::CanvasWindow::stepBarCountRequested, stepBarCount);
     QObject::connect(&canvas, &beyco::CanvasWindow::toggleControlsRequested, toggleControls);
+    QObject::connect(&canvas, &beyco::CanvasWindow::bridgeAvailabilityChanged, syncAllUi);
     QObject::connect(&instance, &beyco::SingleInstance::showControlsRequested, [&]() {
         syncAllUi();
         popup.showNearCursor();

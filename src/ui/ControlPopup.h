@@ -28,6 +28,7 @@ public:
     void updateOpacityText(int opacityPercent);
     void updateAudioDeviceText(const QString& deviceName, bool permissionError);
     void updateScreenText(const QString& screenName);
+    void updateModeText(bool wallpaperMode, bool bridgeAvailable);
 
     void showNearCursor();
 
@@ -37,6 +38,7 @@ signals:
     void opacityStep(int delta);
     void audioDeviceStep(int delta);
     void screenStep(int delta);
+    void modeToggled();
     void quitRequested();
 
 protected:
@@ -58,7 +60,9 @@ private:
     StepRow m_opacityRow;
     StepRow m_audioRow;
     StepRow m_screenRow;
+    StepRow m_modeRow;
     QLabel* m_permBanner = nullptr;
+    QLabel* m_bridgeHint = nullptr;
 };
 
 } // namespace beyco

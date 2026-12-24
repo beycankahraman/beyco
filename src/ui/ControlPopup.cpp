@@ -52,18 +52,28 @@ ControlPopup::ControlPopup(QWidget* parent)
     m_permBanner->setVisible(false);
     layout->addWidget(m_permBanner);
 
-    // 5 selector rows with left/right arrows (hold-to-repeat enabled on Style, Bar Count, Opacity!)
+    // 6 selector rows with left/right arrows (hold-to-repeat enabled on Style, Bar Count, Opacity!)
     m_styleRow = createStepRow(QStringLiteral("Style"), card, true, 160);
     m_barRow = createStepRow(QStringLiteral("Bar Count"), card, true, 75);
     m_opacityRow = createStepRow(QStringLiteral("Opacity"), card, true, 85);
     m_audioRow = createStepRow(QStringLiteral("Audio Output"), card, false);
     m_screenRow = createStepRow(QStringLiteral("Display"), card, false);
+    m_modeRow = createStepRow(QStringLiteral("Mode"), card, false);
 
     layout->addWidget(m_styleRow.prevBtn->parentWidget());
     layout->addWidget(m_barRow.prevBtn->parentWidget());
     layout->addWidget(m_opacityRow.prevBtn->parentWidget());
     layout->addWidget(m_audioRow.prevBtn->parentWidget());
     layout->addWidget(m_screenRow.prevBtn->parentWidget());
+    layout->addWidget(m_modeRow.prevBtn->parentWidget());
+
+    m_bridgeHint = new QLabel(
+        QStringLiteral("Enable GNOME extension (beyco-desktop-bridge) to unlock Wallpaper mode."),
+        card);
+    m_bridgeHint->setObjectName(QStringLiteral("bridgeHint"));
+    m_bridgeHint->setWordWrap(true);
+    m_bridgeHint->setVisible(false);
+    layout->addWidget(m_bridgeHint);
 
     // Divider
     auto* divider = new QWidget(card);
@@ -90,6 +100,8 @@ ControlPopup::ControlPopup(QWidget* parent)
     connect(m_audioRow.nextBtn, &QPushButton::clicked, this, [this]() { emit audioDeviceStep(+1); });
     connect(m_screenRow.prevBtn, &QPushButton::clicked, this, [this]() { emit screenStep(-1); });
     connect(m_screenRow.nextBtn, &QPushButton::clicked, this, [this]() { emit screenStep(+1); });
+    connect(m_modeRow.prevBtn, &QPushButton::clicked, this, &ControlPopup::modeToggled);
+    connect(m_modeRow.nextBtn, &QPushButton::clicked, this, &ControlPopup::modeToggled);
     connect(quitBtn, &QPushButton::clicked, this, &ControlPopup::quitRequested);
 
     setStyleSheet(QStringLiteral(R"(
@@ -116,6 +128,14 @@ ControlPopup::ControlPopup(QWidget* parent)
             color: #fde68a;
             font-size: 11px;
             padding: 6px 8px;
+        }
+        #bridgeHint {
+            background-color: rgba(14, 116, 144, 45);
+            border: 1px solid rgba(56, 189, 248, 95);
+            border-radius: 6px;
+            color: #bae6fd;
+            font-size: 10.5px;
+            padding: 5px 8px;
         }
         #rowTitle {
             color: #94a3b8;
@@ -235,6 +255,18 @@ void ControlPopup::updateScreenText(const QString& screenName) {
     const QFontMetrics fm(m_screenRow.valueLabel->font());
     m_screenRow.valueLabel->setText(fm.elidedText(screenName, Qt::ElideRight, 155));
     m_screenRow.valueLabel->setToolTip(screenName);
+}
+
+void ControlPopup::updateModeText(bool wallpaperMode, bool bridgeAvailable) {
+    if (bridgeAvailable) {
+        m_modeRow.valueLabel->setText(wallpaperMode ? QStringLiteral("Wallpaper (GNOME)")
+                                                    : QStringLiteral("Desktop Window"));
+        m_bridgeHint->setVisible(false);
+    } else {
+        m_modeRow.valueLabel->setText(QStringLiteral("Desktop Window"));
+        m_bridgeHint->setVisible(wallpaperMode);
+    }
+    adjustSize();
 }
 
 void ControlPopup::showNearCursor() {

@@ -87,10 +87,10 @@ CanvasWindow::CanvasWindow(AudioCapture* audio)
         QDBusServiceWatcher::WatchForRegistration | QDBusServiceWatcher::WatchForUnregistration,
         this);
     connect(m_bridgeWatcher, &QDBusServiceWatcher::serviceRegistered, this, [this]() {
-        setBridgeActive(true);
+        setBridgeAvailable(true);
     });
     connect(m_bridgeWatcher, &QDBusServiceWatcher::serviceUnregistered, this, [this]() {
-        setBridgeActive(false);
+        setBridgeAvailable(false);
     });
     detectWallpaperBridge();
 }
@@ -164,18 +164,26 @@ void CanvasWindow::setDebugLogging(bool enabled, const QString& logPath) {
 
 void CanvasWindow::detectWallpaperBridge() {
     auto* iface = QDBusConnection::sessionBus().interface();
-    const bool active = iface && iface->isServiceRegistered(QStringLiteral("net.beycan.BeycoBridge"));
-    setBridgeActive(active);
+    const bool available = iface && iface->isServiceRegistered(QStringLiteral("net.beycan.BeycoBridge"));
+    setBridgeAvailable(available);
 }
 
-void CanvasWindow::setBridgeActive(bool active) {
-    if (m_bridgeActive == active) {
+void CanvasWindow::setBridgeAvailable(bool available) {
+    if (m_bridgeAvailable == available) {
         return;
     }
-    m_bridgeActive = active;
-    // In GNOME Wallpaper Bridge mode, enable full mouse click-through so desktop icons & windows
-    // receive all clicks while Clutter.Clone renders Beyco behind them in _backgroundGroup.
-    setFlag(Qt::WindowTransparentForInput, m_bridgeActive);
+    m_bridgeAvailable = available;
+    emit bridgeAvailabilityChanged();
+    if (m_currentScreen) {
+        applyScreen(m_currentScreen, m_currentScreenIndex);
+    }
+}
+
+void CanvasWindow::setWallpaperMode(bool enabled) {
+    if (m_wallpaperModeEnabled == enabled) {
+        return;
+    }
+    m_wallpaperModeEnabled = enabled;
     if (m_currentScreen) {
         applyScreen(m_currentScreen, m_currentScreenIndex);
     }
@@ -188,10 +196,11 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
 
     const QRect avail = targetScreen->availableGeometry();
     const bool isWayland = QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive);
+    const bool useWallpaperBridge = m_bridgeAvailable && m_wallpaperModeEnabled;
 
-    if (m_bridgeActive) {
-        // Encode exact target work-area/monitor rect in title so beyco-desktop-bridge moves the real
-        // Meta.Window directly to (x, y, w, h) with zero coordinate mismatch and zero clone artifacts!
+    if (useWallpaperBridge) {
+        // Encode exact target work-area rect in title so beyco-desktop-bridge moves the real
+        // Meta.Window directly to (x, y, w, h) behind desktop icons with full click-through!
         ++m_screenSwitchSeq;
         setFlag(Qt::WindowTransparentForInput, true);
         setScreen(targetScreen);
@@ -210,7 +219,10 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         return;
     }
 
-    setTitle(QStringLiteral("BeycoCanvas:%1").arg(m_currentScreenIndex));
+    // Desktop Window mode: rename title away from "BeycoCanvas" so the GNOME bridge immediately
+    // releases the window back to normal interactive desktop mode without restarting!
+    setFlag(Qt::WindowTransparentForInput, false);
+    setTitle(QStringLiteral("Beyco"));
 
     if (!isWayland) {
         setScreen(targetScreen);

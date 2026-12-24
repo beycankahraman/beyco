@@ -36,14 +36,17 @@ public:
     void setStyleIndex(int index);
     void setBarCount(int barCount);
     void setOpacityPercent(int opacityPercent);
+    void setWallpaperMode(bool enabled);
     void setDebugLogging(bool enabled, const QString& logPath = {});
     void applyScreen(QScreen* targetScreen, int screenIndex = 0);
-    bool isWallpaperBridgeActive() const { return m_bridgeActive; }
+    bool isWallpaperBridgeAvailable() const { return m_bridgeAvailable; }
+    bool isWallpaperModeActive() const { return m_bridgeAvailable && m_wallpaperModeEnabled; }
 
 signals:
     void stepStyleRequested(int delta);
     void stepBarCountRequested(int delta);
     void toggleControlsRequested();
+    void bridgeAvailabilityChanged();
 
 protected:
     void initializeGL() override;
@@ -58,7 +61,7 @@ private slots:
 private:
     void updateTimerCadence(bool idle);
     void detectWallpaperBridge();
-    void setBridgeActive(bool active);
+    void setBridgeAvailable(bool available);
 
     AudioCapture* m_audio = nullptr;
     SpectrumAnalyzer m_analyzer;
@@ -81,7 +84,8 @@ private:
     bool m_sleeping = false;
     bool m_forceRedraw = true;
     bool m_debugLogging = false;
-    bool m_bridgeActive = false;
+    bool m_bridgeAvailable = false;
+    bool m_wallpaperModeEnabled = true;
     int m_screenSwitchSeq = 0;
     int m_currentScreenIndex = 0;
     QScreen* m_currentScreen = nullptr;

@@ -46,6 +46,7 @@ void ConfigManager::load() {
     m_config.styleIndex = obj.value(QStringLiteral("styleIndex")).toInt(2);
     m_config.barCount = obj.value(QStringLiteral("barCount")).toInt(20);
     m_config.opacityPercent = obj.value(QStringLiteral("opacityPercent")).toInt(80);
+    m_config.wallpaperMode = obj.value(QStringLiteral("wallpaperMode")).toBool(true);
     m_config.audioDeviceId = obj.value(QStringLiteral("audioDeviceId")).toString();
     m_config.screenName = obj.value(QStringLiteral("screenName")).toString();
     clamp();
@@ -61,6 +62,7 @@ bool ConfigManager::save() const {
     obj.insert(QStringLiteral("styleIndex"), m_config.styleIndex);
     obj.insert(QStringLiteral("barCount"), m_config.barCount);
     obj.insert(QStringLiteral("opacityPercent"), m_config.opacityPercent);
+    obj.insert(QStringLiteral("wallpaperMode"), m_config.wallpaperMode);
     obj.insert(QStringLiteral("audioDeviceId"), m_config.audioDeviceId);
     obj.insert(QStringLiteral("screenName"), m_config.screenName);
 
@@ -95,6 +97,11 @@ void ConfigManager::setAudioDeviceId(const QString& deviceId) {
 
 void ConfigManager::setScreenName(const QString& screenName) {
     m_config.screenName = screenName;
+    save();
+}
+
+void ConfigManager::setWallpaperMode(bool enabled) {
+    m_config.wallpaperMode = enabled;
     save();
 }
 

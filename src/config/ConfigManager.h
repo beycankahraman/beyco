@@ -10,6 +10,7 @@ struct AppConfig {
     int styleIndex = 2;          // 0: Fire (GL1), 1: Aurora (GL2), 2: Aurora Neon (GL3)
     int barCount = 20;           // 8 .. 50
     int opacityPercent = 80;     // 20 .. 100 (pure black background opacity)
+    bool wallpaperMode = true;   // true = GNOME Wallpaper Bridge (when installed), false = Desktop Window
     QString audioDeviceId;       // "" = Automatic (Default Monitor)
     QString screenName;          // "" = Primary / first screen
 };
@@ -35,6 +36,7 @@ public:
     void setOpacityPercent(int percent);
     void setAudioDeviceId(const QString& deviceId);
     void setScreenName(const QString& screenName);
+    void setWallpaperMode(bool enabled);
 
     QString configFilePath() const;
 
