@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: MIT
+#include "ui/ControlPopup.h"
+
+#include <QApplication>
+#include <QCloseEvent>
+#include <QCursor>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QScreen>
+#include <QVBoxLayout>
+#include <algorithm>
+
+namespace beyco {
+
+ControlPopup::ControlPopup(QWidget* parent)
+    : QWidget(parent) {
+    setObjectName(QStringLiteral("BeycoControlPopup"));
+    setWindowTitle(QStringLiteral("Beyco Kontrolleri"));
+    setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+    setAttribute(Qt::WA_TranslucentBackground, true);
+    setFixedWidth(382);
+
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(6, 6, 6, 6);
+
+    auto* card = new QWidget(this);
+    card->setObjectName(QStringLiteral("card"));
+    auto* layout = new QVBoxLayout(card);
+    layout->setContentsMargins(14, 12, 14, 12);
+    layout->setSpacing(8);
+
+    // Subtle header
+    auto* header = new QLabel(QStringLiteral("BEYCO"), card);
+    header->setObjectName(QStringLiteral("brandHeader"));
+    layout->addWidget(header);
+
+    // Optional permission notice banner (hidden unless audio-record is denied in Snap)
+    m_permBanner = new QLabel(
+        QStringLiteral("Ses izni kapalı: Ayarlar → Uygulamalar → Beyco → Ses Kaydı iznini açın."),
+        card);
+    m_permBanner->setObjectName(QStringLiteral("permBanner"));
+    m_permBanner->setWordWrap(true);
+    m_permBanner->setVisible(false);
+    layout->addWidget(m_permBanner);
+
+    // 5 selector rows with left/right arrows
+    m_styleRow = createStepRow(QStringLiteral("Stil"), card);
+    m_barRow = createStepRow(QStringLiteral("Bar Sayısı"), card);
+    m_opacityRow = createStepRow(QStringLiteral("Opaklık"), card);
+    m_audioRow = createStepRow(QStringLiteral("Ses Çıkışı"), card);
+    m_screenRow = createStepRow(QStringLiteral("Ekran"), card);
+
+    layout->addWidget(m_styleRow.prevBtn->parentWidget());
+    layout->addWidget(m_barRow.prevBtn->parentWidget());
+    layout->addWidget(m_opacityRow.prevBtn->parentWidget());
+    layout->addWidget(m_audioRow.prevBtn->parentWidget());
+    layout->addWidget(m_screenRow.prevBtn->parentWidget());
+
+    // Divider
+    auto* divider = new QWidget(card);
+    divider->setFixedHeight(1);
+    divider->setObjectName(QStringLiteral("divider"));
+    layout->addWidget(divider);
+
+    // 6th item: Quit application button
+    auto* quitBtn = new QPushButton(QStringLiteral("Uygulamayı Kapat"), card);
+    quitBtn->setObjectName(QStringLiteral("quitBtn"));
+    quitBtn->setCursor(Qt::PointingHandCursor);
+    layout->addWidget(quitBtn);
+
+    outer->addWidget(card);
+
+    // Connections
+    connect(m_styleRow.prevBtn, &QPushButton::clicked, this, [this]() { emit styleStep(-1); });
+    connect(m_styleRow.nextBtn, &QPushButton::clicked, this, [this]() { emit styleStep(+1); });
+    connect(m_barRow.prevBtn, &QPushButton::clicked, this, [this]() { emit barCountStep(-1); });
+    connect(m_barRow.nextBtn, &QPushButton::clicked, this, [this]() { emit barCountStep(+1); });
+    connect(m_opacityRow.prevBtn, &QPushButton::clicked, this, [this]() { emit opacityStep(-5); });
+    connect(m_opacityRow.nextBtn, &QPushButton::clicked, this, [this]() { emit opacityStep(+5); });
+    connect(m_audioRow.prevBtn, &QPushButton::clicked, this, [this]() { emit audioDeviceStep(-1); });
+    connect(m_audioRow.nextBtn, &QPushButton::clicked, this, [this]() { emit audioDeviceStep(+1); });
+    connect(m_screenRow.prevBtn, &QPushButton::clicked, this, [this]() { emit screenStep(-1); });
+    connect(m_screenRow.nextBtn, &QPushButton::clicked, this, [this]() { emit screenStep(+1); });
+    connect(quitBtn, &QPushButton::clicked, this, &ControlPopup::quitRequested);
+
+    setStyleSheet(QStringLiteral(R"(
+        #card {
+            background-color: rgba(15, 23, 42, 240);
+            border: 1px solid rgba(56, 189, 248, 95);
+            border-radius: 12px;
+        }
+        #brandHeader {
+            color: #38bdf8;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            padding-bottom: 2px;
+        }
+        #permBanner {
+            background-color: rgba(217, 119, 6, 50);
+            border: 1px solid rgba(251, 191, 36, 140);
+            border-radius: 6px;
+            color: #fde68a;
+            font-size: 11px;
+            padding: 6px 8px;
+        }
+        #rowTitle {
+            color: #94a3b8;
+            font-size: 12px;
+            font-weight: 600;
+            min-width: 78px;
+        }
+        #rowValue {
+            color: #f1f5f9;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 0 4px;
+        }
+        QPushButton#arrowBtn {
+            background-color: rgba(30, 41, 59, 220);
+            color: #e2e8f0;
+            border: 1px solid rgba(148, 163, 184, 70);
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            min-width: 28px;
+            max-width: 28px;
+            min-height: 26px;
+            max-height: 26px;
+        }
+        QPushButton#arrowBtn:hover {
+            background-color: rgba(14, 116, 144, 220);
+            border-color: #38bdf8;
+            color: #ffffff;
+        }
+        QPushButton#arrowBtn:pressed {
+            background-color: rgba(8, 145, 178, 255);
+        }
+        #divider {
+            background-color: rgba(148, 163, 184, 55);
+            margin: 2px 0;
+        }
+        QPushButton#quitBtn {
+            background-color: rgba(190, 18, 60, 165);
+            color: #fff1f2;
+            border: 1px solid rgba(251, 113, 133, 120);
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 7px 10px;
+        }
+        QPushButton#quitBtn:hover {
+            background-color: rgba(225, 29, 72, 230);
+            border-color: #fda4af;
+        }
+    )"));
+}
+
+ControlPopup::StepRow ControlPopup::createStepRow(const QString& title, QWidget* container) {
+    auto* rowWidget = new QWidget(container);
+    auto* rowLayout = new QHBoxLayout(rowWidget);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(6);
+
+    auto* titleLbl = new QLabel(title, rowWidget);
+    titleLbl->setObjectName(QStringLiteral("rowTitle"));
+
+    auto* prevBtn = new QPushButton(QStringLiteral("◀"), rowWidget);
+    prevBtn->setObjectName(QStringLiteral("arrowBtn"));
+    prevBtn->setCursor(Qt::PointingHandCursor);
+    prevBtn->setFocusPolicy(Qt::NoFocus);
+
+    auto* valLbl = new QLabel(QStringLiteral("-"), rowWidget);
+    valLbl->setObjectName(QStringLiteral("rowValue"));
+    valLbl->setAlignment(Qt::AlignCenter);
+    valLbl->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+
+    auto* nextBtn = new QPushButton(QStringLiteral("▶"), rowWidget);
+    nextBtn->setObjectName(QStringLiteral("arrowBtn"));
+    nextBtn->setCursor(Qt::PointingHandCursor);
+    nextBtn->setFocusPolicy(Qt::NoFocus);
+
+    rowLayout->addWidget(titleLbl);
+    rowLayout->addWidget(prevBtn);
+    rowLayout->addWidget(valLbl, 1);
+    rowLayout->addWidget(nextBtn);
+
+    return {valLbl, prevBtn, nextBtn};
+}
+
+void ControlPopup::updateStyleText(const QString& text) {
+    m_styleRow.valueLabel->setText(text);
+}
+
+void ControlPopup::updateBarCountText(int barCount) {
+    m_barRow.valueLabel->setText(QStringLiteral("%1 Bar").arg(barCount));
+}
+
+void ControlPopup::updateOpacityText(int opacityPercent) {
+    m_opacityRow.valueLabel->setText(QStringLiteral("%%1").arg(opacityPercent));
+}
+
+void ControlPopup::updateAudioDeviceText(const QString& deviceName, bool permissionError) {
+    const QFontMetrics fm(m_audioRow.valueLabel->font());
+    m_audioRow.valueLabel->setText(fm.elidedText(deviceName, Qt::ElideRight, 155));
+    m_audioRow.valueLabel->setToolTip(deviceName);
+    m_permBanner->setVisible(permissionError);
+    adjustSize();
+}
+
+void ControlPopup::updateScreenText(const QString& screenName) {
+    const QFontMetrics fm(m_screenRow.valueLabel->font());
+    m_screenRow.valueLabel->setText(fm.elidedText(screenName, Qt::ElideRight, 155));
+    m_screenRow.valueLabel->setToolTip(screenName);
+}
+
+void ControlPopup::showNearCursor() {
+    adjustSize();
+    const QPoint cursor = QCursor::pos();
+    QScreen* scr = QApplication::screenAt(cursor);
+    if (!scr) scr = QApplication::primaryScreen();
+    if (scr) {
+        const QRect avail = scr->availableGeometry();
+        int x = std::clamp(cursor.x() - width() / 2, avail.left() + 8, avail.right() - width() - 8);
+        int y = std::clamp(cursor.y() + 12, avail.top() + 8, avail.bottom() - height() - 8);
+        move(x, y);
+    }
+    show();
+    raise();
+    activateWindow();
+}
+
+bool ControlPopup::event(QEvent* e) {
+    // Clicking outside the popup automatically closes/hides it without stopping visualization!
+    if (e->type() == QEvent::WindowDeactivate) {
+        hide();
+    }
+    return QWidget::event(e);
+}
+
+void ControlPopup::keyPressEvent(QKeyEvent* e) {
+    switch (e->key()) {
+    case Qt::Key_Left:
+        emit styleStep(-1);
+        e->accept();
+        return;
+    case Qt::Key_Right:
+        emit styleStep(+1);
+        e->accept();
+        return;
+    case Qt::Key_Up:
+        emit barCountStep(+1);
+        e->accept();
+        return;
+    case Qt::Key_Down:
+        emit barCountStep(-1);
+        e->accept();
+        return;
+    case Qt::Key_Escape:
+        hide();
+        e->accept();
+        return;
+    default:
+        QWidget::keyPressEvent(e);
+        return;
+    }
+}
+
+void ControlPopup::closeEvent(QCloseEvent* e) {
+    // Clicking X hides only the control panel; visualization keeps running.
+    e->ignore();
+    hide();
+}
+
+} // namespace beyco

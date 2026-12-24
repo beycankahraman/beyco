@@ -1,0 +1,53 @@
+name: beyco
+base: core26
+version: '1.0.0'
+summary: Ubuntu masaüstü için gerçek zamanlı OpenGL ses görselleştiricisi
+description: |
+  Beyco, Ubuntu sistem ses çıkışını gerçek zamanlı analiz ederek donanım
+  hızlandırmalı OpenGL 3.3 Core ile akıcı spektrum çubukları çizen, çoklu
+  ekran ve sistem tepsisi destekli, düşük CPU/GPU tüketimli ücretsiz bir
+  görselleştirme uygulamasıdır.
+license: MIT
+grade: stable
+confinement: strict
+
+apps:
+  beyco:
+    command: usr/bin/beyco
+    desktop: usr/share/applications/net.beycan.beyco.desktop
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - opengl
+      - audio-record
+      - audio-playback
+      - pulseaudio
+      - pipewire
+
+parts:
+  beyco-app:
+    plugin: cmake
+    source: .
+    cmake-parameters:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/usr
+    build-packages:
+      - g++
+      - pkg-config
+      - qt6-base-dev
+      - libgl-dev
+      - libpipewire-0.3-dev
+      - libkissfft-dev
+    stage-packages:
+      - libqt6core6t64
+      - libqt6gui6
+      - libqt6widgets6
+      - libqt6opengl6
+      - libqt6network6
+      - qt6-wayland
+      - qt6-qpa-plugins
+      - qt6-gtk-platformtheme
+      - libpipewire-0.3-0t64
+      - libkissfft-float131

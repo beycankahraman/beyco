@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="beyco.png">assets/beyco.png</file>
+        <file alias="beyco.svg">assets/beyco.svg</file>
+    </qresource>
+</RCC>

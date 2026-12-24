@@ -1,0 +1,10 @@
+build/
+*.snap
+*.log
+*.user
+.vscode/
+.idea/
+*.o
+*.a
+*.so
+CMakeUserPresets.json

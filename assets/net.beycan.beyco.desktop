@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Beyco
+GenericName=Audio Visualizer
+GenericName[tr]=Ses Görselleştirici
+Comment=Real-time OpenGL system audio spectrum visualizer for Ubuntu
+Comment[tr]=Ubuntu için gerçek zamanlı OpenGL sistem sesi görselleştiricisi
+Exec=beyco
+Icon=beyco
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+StartupNotify=false
+StartupWMClass=net.beycan.beyco
