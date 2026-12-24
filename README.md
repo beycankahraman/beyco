@@ -23,6 +23,21 @@ A lightweight, hardware-accelerated, real-time system audio spectrum visualizer 
 - **Persistent Settings:** Automatically saved to `$XDG_CONFIG_HOME/beyco/config.json`.
 - **MIT Licensed** with native **Ubuntu AppCenter** (`core26` / `strict` Snap) and **Debian/Ubuntu (`.deb`)** packaging.
 
+## Installation
+
+### Debian, Ubuntu, Linux Mint, Pop!_OS (`.deb`)
+Download the latest `.deb` package for your distribution from [GitHub Releases](https://github.com/beycankahraman/beyco/releases) and install it with:
+
+```bash
+sudo apt install ./beyco_*.deb
+```
+
+### Ubuntu AppCenter (Snap)
+```bash
+sudo snap install beyco
+```
+*(During beta testing, if audio permissions are not yet auto-connected: `sudo snap connect beyco:audio-record && sudo snap connect beyco:pipewire`.)*
+
 ## Build from Source (Ubuntu / Debian)
 
 ```bash
