@@ -1,0 +1,50 @@
+name: Release Snap to Ubuntu AppCenter
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Target Snap Store release channel (edge, beta, candidate, stable)'
+        required: true
+        default: 'beta'
+        type: choice
+        options:
+          - edge
+          - beta
+          - candidate
+          - stable
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Snap package
+        id: snapcraft
+        uses: snapcore/action-build@v1
+
+      - name: Upload built Snap as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: beyco-snap-amd64
+          path: ${{ steps.snapcraft.outputs.snap }}
+
+      - name: Check Snap Store credentials
+        id: creds
+        env:
+          HAS_TOKEN: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+        run: echo "available=${HAS_TOKEN}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to Snap Store
+        if: steps.creds.outputs.available == 'true'
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.snapcraft.outputs.snap }}
+          release: ${{ inputs.channel || 'beta' }}

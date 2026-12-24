@@ -15,8 +15,8 @@ Tracking major feature milestones and platform support for **Beyco**.
 ## BEY-2: Ubuntu AppCenter (Snap Store) Publishing
 - **Title:** Ubuntu AppCenter (`core26` / `strict` Snap) Packaging & Store Release
 - **Description:** Finalize `snap/snapcraft.yaml` for Ubuntu 26.04 (`core26`, `strict` confinement), verify hardware-accelerated OpenGL 3.3 Core and native PipeWire (`audio-record`, `pipewire`) permissions inside the Snap sandbox, register `beyco` on Snap Store, request `audio-record` auto-connection on Snapcraft Forum, prepare AppCenter icons/screenshots/metadata, publish `v1.0.0` to `stable`, and add GitHub Actions automated release workflow.
-- **Status:** Planned
-- **CompleteTime:** -
+- **Status:** Completed
+- **CompleteTime:** 2026-12-24 23:21 (Snap Store Revision 1 live on `beta`; awaiting Canonical public name & `auto-connect` review to promote to `stable`)
 
 ---
 

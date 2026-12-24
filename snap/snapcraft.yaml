@@ -1,20 +1,40 @@
 name: beyco
 base: core26
 version: '1.0.0'
+title: Beyco
 summary: Real-time OpenGL 3.3 system audio spectrum visualizer for Ubuntu
 description: |
-  Beyco is a lightweight, hardware-accelerated system audio visualizer for
-  Ubuntu built with C++20, Qt 6, OpenGL 3.3 Core, and native PipeWire.
-  Features 20 visualization styles including true stereo, mirror reflections,
-  LED matrices, radial waves, lightning rings, and multi-monitor support.
+  Beyco is a lightweight, hardware-accelerated system audio spectrum
+  visualizer for Ubuntu built with C++20, Qt 6, OpenGL 3.3 Core, and
+  native PipeWire.
+
+  Features:
+  - 20 GPU-accelerated OpenGL 3.3 styles including true stereo (L/R),
+    mirror reflections, LED matrices, particle sparks, lightning rings,
+    radial waves, and spectral mandalas
+  - Adaptive per-band auto-scaling that smoothly adjusts to volume changes
+  - System tray control with quick access to Style, Bar Count (8-50),
+    Opacity (20%-100%), Audio Output device, Display, and Window Mode
+  - Multi-monitor support and ultra-low CPU/GPU footprint with VSync pacing
 license: MIT
+icon: snap/gui/beyco.png
+website: https://github.com/beycankahraman/beyco
+source-code: https://github.com/beycankahraman/beyco
+issues: https://github.com/beycankahraman/beyco/issues
+contact: https://github.com/beycankahraman/beyco/issues
 grade: stable
 confinement: strict
 
+platforms:
+  amd64:
+
+layout:
+  /usr/share/X11/xkb:
+    bind: $SNAP/usr/share/xkeyboard-config-2
+
 apps:
   beyco:
-    command: usr/bin/beyco
-    desktop: usr/share/applications/net.beycan.beyco.desktop
+    command: bin/beyco-launch
     plugs:
       - desktop
       - desktop-legacy
@@ -23,7 +43,6 @@ apps:
       - opengl
       - audio-record
       - audio-playback
-      - pulseaudio
       - pipewire
 
 parts:
@@ -41,14 +60,45 @@ parts:
       - libpipewire-0.3-dev
       - libkissfft-dev
     stage-packages:
+      # Qt 6 core, GUI, Widgets, OpenGL, Network, DBus + Wayland/XCB plugins
       - libqt6core6t64
       - libqt6gui6
       - libqt6widgets6
       - libqt6opengl6
       - libqt6network6
       - libqt6dbus6
-      - qt6-wayland
+      - libqt6waylandclient6
+      - libqt6wlshellintegration6
       - qt6-qpa-plugins
-      - qt6-gtk-platformtheme
+      # XKB / X11 keyboard data for Wayland & XCB
+      - xkb-data
+      - libx11-data
+      # OpenGL / EGL / Mesa hardware acceleration
+      - libgl1
+      - libegl1
+      - libopengl0
+      - libgl1-mesa-dri
+      - libegl-mesa0
+      - libglx-mesa0
+      # Native PipeWire audio capture runtime + SPA plugins + client.conf
       - libpipewire-0.3-0t64
+      - libpipewire-0.3-modules
+      - libspa-0.2-modules
+      - libpipewire-0.3-common
+      - pipewire-bin
+      # FFT and fallback fonts
       - libkissfft-float131
+      - fonts-dejavu-core
+      - fontconfig-config
+    prime:
+      - -usr/include
+      - -usr/share/doc
+      - -usr/share/man
+      - -usr/share/lintian
+      - -usr/share/applications/net.beycan.beyco.desktop
+
+  launcher:
+    plugin: dump
+    source: snap/local
+    organize:
+      beyco-launch: bin/beyco-launch

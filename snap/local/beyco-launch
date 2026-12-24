@@ -1,0 +1,70 @@
+#!/bin/sh
+set -eu
+
+# Detect multiarch triplet dynamically for portability (amd64 / arm64)
+case "$(uname -m)" in
+    x86_64)  ARCH="x86_64-linux-gnu" ;;
+    aarch64) ARCH="aarch64-linux-gnu" ;;
+    *)       ARCH="x86_64-linux-gnu" ;;
+esac
+
+# Shared libraries (including host GPU drivers exposed by snapd's opengl plug)
+LD_PREFIX=""
+for dir in \
+    "/var/lib/snapd/lib/gl" \
+    "/var/lib/snapd/lib/gl32" \
+    "$SNAP/usr/lib/$ARCH" \
+    "$SNAP/usr/lib/$ARCH/libproxy" \
+    "$SNAP/usr/lib/$ARCH/pulseaudio" \
+    "$SNAP/usr/lib" \
+    "$SNAP/lib/$ARCH"
+do
+    if [ -d "$dir" ]; then
+        LD_PREFIX="${LD_PREFIX:+${LD_PREFIX}:}$dir"
+    fi
+done
+export LD_LIBRARY_PATH="${LD_PREFIX}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+
+# Qt 6 plugins and Wayland/XCB platform selection
+export QT_PLUGIN_PATH="$SNAP/usr/lib/$ARCH/qt6/plugins"
+export QT_QPA_PLATFORM_PLUGIN_PATH="$SNAP/usr/lib/$ARCH/qt6/plugins/platforms"
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+export XKB_CONFIG_ROOT="$SNAP/usr/share/xkeyboard-config-2"
+export XLOCALEDIR="$SNAP/usr/share/X11/locale"
+
+# OpenGL / EGL / Mesa DRI drivers
+export LIBGL_DRIVERS_PATH="$SNAP/usr/lib/$ARCH/dri"
+export LIBVA_DRIVERS_PATH="$SNAP/usr/lib/$ARCH/dri"
+export __EGL_VENDOR_LIBRARY_DIRS="/var/lib/snapd/lib/glvnd/egl_vendor.d:$SNAP/usr/share/glvnd/egl_vendor.d:/usr/share/glvnd/egl_vendor.d"
+
+# Native PipeWire client modules, SPA plugins, and client.conf
+export PIPEWIRE_MODULE_DIR="$SNAP/usr/lib/$ARCH/pipewire-0.3"
+export SPA_PLUGIN_DIR="$SNAP/usr/lib/$ARCH/spa-0.2"
+export PIPEWIRE_CONFIG_DIR="$SNAP/usr/share/pipewire"
+
+# Resolve host PipeWire and Wayland runtime sockets inside strict confinement
+USER_RUNTIME_DIR="/run/user/$(id -u)"
+if [ -z "${PIPEWIRE_RUNTIME_DIR:-}" ]; then
+    if [ -S "${XDG_RUNTIME_DIR:-}/pipewire-0" ]; then
+        export PIPEWIRE_RUNTIME_DIR="$XDG_RUNTIME_DIR"
+    elif [ -S "$USER_RUNTIME_DIR/pipewire-0" ]; then
+        export PIPEWIRE_RUNTIME_DIR="$USER_RUNTIME_DIR"
+    fi
+fi
+
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ "${WAYLAND_DISPLAY#/}" = "$WAYLAND_DISPLAY" ]; then
+    if [ ! -S "${XDG_RUNTIME_DIR:-}/$WAYLAND_DISPLAY" ] && [ -S "$USER_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+        export WAYLAND_DISPLAY="$USER_RUNTIME_DIR/$WAYLAND_DISPLAY"
+    fi
+fi
+
+# Data directories (icons, themes, MIME, drirc)
+export XDG_DATA_DIRS="$SNAP/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+# Ensure fontconfig has a valid configuration inside strict confinement
+if [ ! -f /etc/fonts/fonts.conf ] && [ -f "$SNAP/etc/fonts/fonts.conf" ]; then
+    export FONTCONFIG_FILE="$SNAP/etc/fonts/fonts.conf"
+    export FONTCONFIG_PATH="$SNAP/etc/fonts"
+fi
+
+exec "$SNAP/usr/bin/beyco" "$@"
