@@ -13,18 +13,18 @@ A lightweight, hardware-accelerated, real-time system audio spectrum visualizer 
 - **Native System Audio Capture:**
   - *Linux:* Native PipeWire (`libpipewire-0.3`, `stream.capture.sink = true`) with live speaker/headphone output selection.
   - *Windows 10/11:* Native WASAPI Loopback (`IMMDeviceEnumerator` + `AUDCLNT_STREAMFLAGS_LOOPBACK`) with live output device selection and hotplug support.
-- **Adaptive Per-Band Normalization:** 4096-point KissFFT with smooth EMA (99%/1%) per-band ceiling adaptation so bars remain lively across volume changes within 1–2 seconds.
+- **Adaptive Per-Band Normalization:** 4096-point FFT (KissFFT on Linux, built-in radix-2 FFT on Windows) with smooth EMA (99%/1%) per-band ceiling adaptation so bars remain lively across volume changes within 1–2 seconds.
 - **Ultra-Low CPU & GPU Footprint:** Direct-to-swapchain `QOpenGLWindow` (zero pixel copies), VSync-locked rendering, pre-allocated GPU buffers, and automatic silence sleep mode.
 - **Compact Floating Control Panel (System Tray & Click-Outside Dismiss):**
   1. Style (`◀ / ▶`, 28 styles, hold-to-repeat)
   2. Bar Count (`◀ / ▶`, 8–50 bars, default 20, hold-to-repeat)
   3. Opacity (`◀ / ▶`, 20%–100% pure black background, default 80%, hold-to-repeat)
-  4. Audio Output (`◀ / ▶`, automatic or specific PipeWire sink)
+  4. Audio Output (`◀ / ▶`, automatic or any connected audio output device)
   5. Display (`◀ / ▶`, multi-monitor switching)
-  6. Mode (`◀ / ▶`, toggle live between GNOME Wallpaper and Desktop Window)
+  6. Mode (`◀ / ▶`, toggle live between Live Wallpaper (GNOME / Windows) and Desktop Window)
   7. Quit Beyco
-- **Persistent Settings:** Automatically saved to `$XDG_CONFIG_HOME/beyco/config.json`.
-- **MIT Licensed** with native **Ubuntu AppCenter** (`core26` / `strict` Snap) and **Debian/Ubuntu (`.deb`)** packaging.
+- **Persistent Settings:** Automatically saved per user (`$XDG_CONFIG_HOME/beyco/config.json` on Linux, `%APPDATA%\Beycan.Net\Beyco\config.json` on Windows).
+- **MIT Licensed** with **Windows 10/11 portable builds**, **Ubuntu AppCenter** (`core26` / `strict` Snap), and **Debian/Ubuntu (`.deb`)** packaging.
 
 ## Installation
 
@@ -54,6 +54,14 @@ sudo apt update && sudo apt install -y \
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build build -j"$(nproc)"
 ./build/beyco
+```
+
+## Build from Source (Windows 10 / 11 — MSVC + Qt 6)
+
+```powershell
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="C:\Qt\6.8.3\msvc2022_64"
+cmake --build build --parallel
+.\build\beyco.exe
 ```
 
 ## Build & Install Debian (`.deb`) Package
