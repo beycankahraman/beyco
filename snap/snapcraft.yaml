@@ -29,6 +29,12 @@ confinement: strict
 platforms:
   amd64:
 
+plugs:
+  gpu-2604:
+    interface: content
+    target: $SNAP/gpu-2604
+    default-provider: mesa-2604
+
 layout:
   /usr/share/X11/xkb:
     bind: $SNAP/usr/share/xkeyboard-config-2
@@ -42,6 +48,7 @@ apps:
       - wayland
       - x11
       - opengl
+      - gpu-2604
       - audio-record
       - audio-playback
       - pipewire
@@ -74,14 +81,11 @@ parts:
       # XKB / X11 keyboard data for Wayland & XCB
       - xkb-data
       - libx11-data
-      # OpenGL / EGL / Mesa hardware acceleration
+      # GLVND dispatchers (Mesa/LLVM GPU drivers are shared cleanly via mesa-2604!)
       - libgl1
       - libegl1
       - libopengl0
-      - libgl1-mesa-dri
-      - libegl-mesa0
-      - libglx-mesa0
-      # Native PipeWire audio capture runtime + SPA plugins + client.conf
+      # Native PipeWire audio capture runtime + SPA client plugins + client.conf
       - libpipewire-0.3-0t64
       - libpipewire-0.3-modules
       - libspa-0.2-modules
@@ -92,11 +96,78 @@ parts:
       - fonts-dejavu-core
       - fontconfig-config
     prime:
+      # Docs, headers, duplicate desktop file
       - -usr/include
       - -usr/share/doc
       - -usr/share/man
       - -usr/share/lintian
       - -usr/share/applications/net.beycan.beyco.desktop
+      - -usr/share/beyco
+      # GPU drivers & LLVM/Gallium (~210 MB) are supplied cleanly by the shared mesa-2604 content snap
+      - -usr/lib/*/libLLVM*
+      - -usr/lib/*/libgallium*
+      - -usr/lib/*/libz3*
+      - -usr/lib/*/dri
+      - -usr/lib/*/gbm
+      - -usr/lib/*/libEGL_mesa*
+      - -usr/lib/*/libGLX_mesa*
+      - -usr/lib/*/libglapi*
+      - -usr/lib/*/libdrm_amdgpu*
+      - -usr/lib/*/libdrm_intel*
+      - -usr/lib/*/libdrm_nouveau*
+      - -usr/lib/*/libdrm_radeon*
+      - -usr/lib/*/libvulkan*
+      - -usr/share/drirc.d
+      - -usr/share/glvnd
+      - -usr/share/vulkan
+      # Prune unused PipeWire server binaries, server modules, and heavy server-only DSP libs
+      - -usr/bin/pw-*
+      - -usr/bin/spa-*
+      - -usr/bin/pipewire*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-roc*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-raop*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-avb*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-filter-chain*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-echo-cancel*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-rtp*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-netjack*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-jack*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-pulse*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-protocol-pulse*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-snapcast*
+      - -usr/lib/*/pipewire-0.3/libpipewire-module-zeroconf*
+      - -usr/lib/*/spa-0.2/alsa
+      - -usr/lib/*/spa-0.2/v4l2
+      - -usr/lib/*/spa-0.2/avb
+      - -usr/lib/*/spa-0.2/aec
+      - -usr/lib/*/spa-0.2/videoconvert
+      - -usr/lib/*/spa-0.2/videotestsrc
+      - -usr/lib/*/spa-0.2/filter-graph
+      - -usr/lib/*/spa-0.2/test
+      - -usr/lib/*/libfftw3*
+      - -usr/lib/*/libroc*
+      - -usr/lib/*/libopus*
+      - -usr/lib/*/libwebrtc*
+      - -usr/lib/*/libmysofa*
+      - -usr/lib/*/liblilv*
+      - -usr/lib/*/libserd*
+      - -usr/lib/*/libsord*
+      - -usr/lib/*/libsratom*
+      - -usr/lib/*/libebur128*
+      - -usr/lib/*/libsox*
+      - -usr/lib/*/libdconf*
+      - -usr/lib/*/libicuio*
+      - -usr/lib/*/libicutest*
+      - -usr/lib/*/libpulse*
+      - -usr/lib/*/pulseaudio
+      - -usr/share/alsa-card-profile
+      - -usr/share/pipewire/filter-chain
+      - -usr/share/pipewire/pipewire-aes67.conf
+      - -usr/share/pipewire/pipewire-avb.conf
+      - -usr/share/pipewire/pipewire-pulse.conf*
+      - -usr/share/pipewire/jack.conf
+      - -usr/share/pipewire/minimal.conf
+      - -usr/share/pipewire/pipewire.conf*
 
   launcher:
     plugin: dump

@@ -8,14 +8,13 @@ case "$(uname -m)" in
     *)       ARCH="x86_64-linux-gnu" ;;
 esac
 
-# Shared libraries (including host GPU drivers exposed by snapd's opengl plug)
+# Shared libraries (host GPU drivers + Beyco's staged Qt6/PipeWire libraries)
 LD_PREFIX=""
 for dir in \
     "/var/lib/snapd/lib/gl" \
     "/var/lib/snapd/lib/gl32" \
     "$SNAP/usr/lib/$ARCH" \
     "$SNAP/usr/lib/$ARCH/libproxy" \
-    "$SNAP/usr/lib/$ARCH/pulseaudio" \
     "$SNAP/usr/lib" \
     "$SNAP/lib/$ARCH"
 do
@@ -31,11 +30,6 @@ export QT_QPA_PLATFORM_PLUGIN_PATH="$SNAP/usr/lib/$ARCH/qt6/plugins/platforms"
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
 export XKB_CONFIG_ROOT="$SNAP/usr/share/xkeyboard-config-2"
 export XLOCALEDIR="$SNAP/usr/share/X11/locale"
-
-# OpenGL / EGL / Mesa DRI drivers
-export LIBGL_DRIVERS_PATH="$SNAP/usr/lib/$ARCH/dri"
-export LIBVA_DRIVERS_PATH="$SNAP/usr/lib/$ARCH/dri"
-export __EGL_VENDOR_LIBRARY_DIRS="/var/lib/snapd/lib/glvnd/egl_vendor.d:$SNAP/usr/share/glvnd/egl_vendor.d:/usr/share/glvnd/egl_vendor.d"
 
 # Native PipeWire client modules, SPA plugins, and client.conf
 export PIPEWIRE_MODULE_DIR="$SNAP/usr/lib/$ARCH/pipewire-0.3"
@@ -58,13 +52,21 @@ if [ -n "${WAYLAND_DISPLAY:-}" ] && [ "${WAYLAND_DISPLAY#/}" = "$WAYLAND_DISPLAY
     fi
 fi
 
-# Data directories (icons, themes, MIME, drirc)
+# Data directories (icons, themes, MIME)
 export XDG_DATA_DIRS="$SNAP/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
 # Ensure fontconfig has a valid configuration inside strict confinement
 if [ ! -f /etc/fonts/fonts.conf ] && [ -f "$SNAP/etc/fonts/fonts.conf" ]; then
     export FONTCONFIG_FILE="$SNAP/etc/fonts/fonts.conf"
     export FONTCONFIG_PATH="$SNAP/etc/fonts"
+fi
+
+# Chain Canonical's official gpu-2604 (mesa-2604) provider wrapper for hardware OpenGL/EGL
+if [ -x "$SNAP/gpu-2604/bin/gpu-2604-provider-wrapper" ]; then
+    if [ -d "$SNAP/gpu-2604/mesa-2604/usr/lib/$ARCH/dri" ]; then
+        export LIBGL_DRIVERS_PATH="$SNAP/gpu-2604/mesa-2604/usr/lib/$ARCH/dri"
+    fi
+    exec "$SNAP/gpu-2604/bin/gpu-2604-provider-wrapper" "$SNAP/usr/bin/beyco" "$@"
 fi
 
 exec "$SNAP/usr/bin/beyco" "$@"
