@@ -16,7 +16,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Qt 6 (MSVC 2022 x64)
+      - name: Setup MSVC developer environment (auto-detect latest VS)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6 (MSVC x64)
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
@@ -24,28 +29,30 @@ jobs:
           target: 'desktop'
           arch: 'win64_msvc2022_64'
 
-      - name: Configure Beyco (MSVC Release)
+      - name: Configure and build Beyco (MSVC Release)
         shell: pwsh
         run: |
-          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+          $gen = if (Get-Command ninja -ErrorAction SilentlyContinue) { "Ninja" } else { "NMake Makefiles" }
+          Write-Host "Using CMake generator: $gen"
+          cmake -B build -G "$gen" `
+            -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
-
-      - name: Build Beyco (Release)
-        shell: pwsh
-        run: cmake --build build --config Release --parallel
+          cmake --build build --parallel
 
       - name: Stage portable Windows bundle with windeployqt
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/Beyco | Out-Null
-          Copy-Item build/Release/beyco.exe dist/Beyco/
+          Copy-Item build/beyco.exe dist/Beyco/
           Copy-Item LICENSE, THIRD_PARTY_LICENSES.md, README.md dist/Beyco/
           windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw dist/Beyco/beyco.exe
 
           # Bundle MSVC runtime DLLs so Beyco runs on fresh Windows 10/11 PCs without extra installs
-          $vcRedist = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($vcRedist) {
-            Copy-Item "$($vcRedist.FullName)\*.dll" dist/Beyco/ -Force
+          if ($env:VCToolsRedistDir) {
+            $crtDir = Get-ChildItem "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($crtDir) {
+              Copy-Item "$($crtDir.FullName)\*.dll" dist/Beyco/ -Force
+            }
           }
 
           $ver = (Select-String -Path CMakeLists.txt -Pattern 'VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)').Matches[0].Groups[1].Value
