@@ -1,6 +1,6 @@
 name: beyco
 base: core26
-version: '1.0.1'
+version: '1.1.0'
 title: Beyco
 summary: Real-time OpenGL 3.3 system audio spectrum visualizer for Ubuntu
 description: |
@@ -9,7 +9,8 @@ description: |
   native PipeWire.
 
   Features:
-  - 20 GPU-accelerated OpenGL 3.3 styles including true stereo (L/R),
+  - 28 GPU-accelerated OpenGL 3.3 styles including 3D wireframe terrains,
+    rotating 3D bars, neon tunnels, hyperspace lasers, true stereo (L/R),
     mirror reflections, LED matrices, particle sparks, lightning rings,
     radial waves, and spectral mandalas
   - Adaptive per-band auto-scaling that smoothly adjusts to volume changes

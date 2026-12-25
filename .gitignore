@@ -1,4 +1,5 @@
 build/
+_CPack_Packages/
 *.snap
 *.deb
 *.log

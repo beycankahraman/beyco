@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "ui/CanvasWindow.h"
 
+#include "styles/Style3DAndRetro.h"
 #include "styles/StyleClassicPorted.h"
 #include "styles/StyleGL1.h"
 #include "styles/StyleGL2.h"
@@ -71,6 +72,15 @@ CanvasWindow::CanvasWindow(AudioCapture* audio)
     m_styles.push_back(std::make_unique<StyleKickPump>());
     m_styles.push_back(std::make_unique<StyleShockwaveRings>());
     m_styles.push_back(std::make_unique<StyleSpectralMandala>());
+    // 21-28: 3D Perspective Meshes, Rotating 3D Bars, Neon Tunnels, Hyperspace Lasers & Winamp Scopes
+    m_styles.push_back(std::make_unique<StyleWaveTerrain3D>());
+    m_styles.push_back(std::make_unique<StyleRotatingBars3D>());
+    m_styles.push_back(std::make_unique<StyleRadialDisc3D>());
+    m_styles.push_back(std::make_unique<StyleSpiralVortex3D>());
+    m_styles.push_back(std::make_unique<StyleNeonTunnel>());
+    m_styles.push_back(std::make_unique<StyleHyperspaceLasers>());
+    m_styles.push_back(std::make_unique<StyleCyberCylinder3D>());
+    m_styles.push_back(std::make_unique<StyleWinampRibbons>());
 
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &CanvasWindow::onTick);
@@ -201,18 +211,42 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
     if (useWallpaperBridge) {
         // Encode exact target work-area rect in title so beyco-desktop-bridge moves the real
         // Meta.Window directly to (x, y, w, h) behind desktop icons with full click-through!
-        ++m_screenSwitchSeq;
+        const int seq = ++m_screenSwitchSeq;
+        const bool firstShow = !isVisible();
         setFlag(Qt::WindowTransparentForInput, true);
         setScreen(targetScreen);
         setWindowState(Qt::WindowNoState);
         resize(avail.size());
-        setTitle(QStringLiteral("BeycoCanvas:%1,%2,%3,%4")
-                     .arg(avail.x())
-                     .arg(avail.y())
-                     .arg(avail.width())
-                     .arg(avail.height()));
-        if (!isVisible()) {
+        const QString baseTitle = QStringLiteral("BeycoCanvas:%1,%2,%3,%4")
+                                      .arg(avail.x())
+                                      .arg(avail.y())
+                                      .arg(avail.width())
+                                      .arg(avail.height());
+        setTitle(baseTitle);
+        if (firstShow) {
             show();
+            // On initial GNOME Wayland map, Mutter's default placement can race with the first
+            // move_resize_frame() from window-created. Re-emit a whitespace-toggled title once the
+            // surface is mapped so notify::title triggers an exact re-placement immediately.
+            auto resyncAfterMap = [this, targetScreen, seq](bool addTrailingSpace) {
+                if (seq != m_screenSwitchSeq || !targetScreen || !(m_bridgeAvailable && m_wallpaperModeEnabled)) {
+                    return;
+                }
+                const QRect curAvail = targetScreen->availableGeometry();
+                setScreen(targetScreen);
+                setWindowState(Qt::WindowNoState);
+                resize(curAvail.size());
+                setTitle(QStringLiteral("BeycoCanvas:%1,%2,%3,%4%5")
+                             .arg(curAvail.x())
+                             .arg(curAvail.y())
+                             .arg(curAvail.width())
+                             .arg(curAvail.height())
+                             .arg(addTrailingSpace ? QStringLiteral(" ") : QString()));
+                m_forceRedraw = true;
+                requestUpdate();
+            };
+            QTimer::singleShot(260, this, [resyncAfterMap]() { resyncAfterMap(true); });
+            QTimer::singleShot(650, this, [resyncAfterMap]() { resyncAfterMap(false); });
         }
         m_forceRedraw = true;
         requestUpdate();

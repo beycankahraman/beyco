@@ -296,8 +296,8 @@ export default class BeycoDesktopBridge extends Extension {
 
         applyMove();
 
-        // Re-apply after Qt/Mutter finishes processing the surface size commit
-        rec.settleTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+        // Re-apply after Qt/Mutter finishes initial surface map and size commit
+        rec.settleTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 220, () => {
             rec.settleTimerId = 0;
             if (this._managed.has(win))
                 applyMove();

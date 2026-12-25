@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(beyco
-    VERSION 1.0.1
+    VERSION 1.1.0
     DESCRIPTION "Real-time OpenGL system audio spectrum visualizer for Ubuntu"
     LANGUAGES CXX
 )
@@ -65,6 +65,8 @@ add_executable(beyco
     src/styles/StyleMatrixAndStereo.cpp
     src/styles/StyleRadialAndEffects.h
     src/styles/StyleRadialAndEffects.cpp
+    src/styles/Style3DAndRetro.h
+    src/styles/Style3DAndRetro.cpp
     src/ui/CanvasWindow.h
     src/ui/CanvasWindow.cpp
     src/ui/ControlPopup.h
@@ -134,7 +136,7 @@ set(CPACK_PACKAGE_VENDOR "Beycan Kahraman")
 set(CPACK_PACKAGE_CONTACT "Beycan Kahraman <https://github.com/beycankahraman/beyco/issues>")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/beycankahraman/beyco")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Real-time OpenGL 3.3 system audio spectrum visualizer")
-set(CPACK_PACKAGE_DESCRIPTION "Beyco is a lightweight, hardware-accelerated system audio spectrum visualizer built with C++20, Qt 6, OpenGL 3.3 Core, and native PipeWire.\nFeatures 20 GPU-accelerated visualization styles including true stereo (L/R), mirror reflections, LED matrices, particle sparks, lightning rings, radial waves, multi-monitor switching, and optional GNOME Shell live wallpaper mode.")
+set(CPACK_PACKAGE_DESCRIPTION "Beyco is a lightweight, hardware-accelerated system audio spectrum visualizer built with C++20, Qt 6, OpenGL 3.3 Core, and native PipeWire.\nFeatures 28 GPU-accelerated visualization styles including 3D terrains, rotating 3D bars, neon tunnels, hyperspace lasers, true stereo (L/R), mirror reflections, LED matrices, particle sparks, lightning rings, multi-monitor switching, and optional GNOME Shell live wallpaper mode.")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
 set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
 set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})

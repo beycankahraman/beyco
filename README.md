@@ -3,17 +3,18 @@
 A lightweight, hardware-accelerated, real-time system audio spectrum visualizer for **Ubuntu 26.04 LTS (Wayland / GNOME)** written in **C++20**, **Qt 6**, **OpenGL 3.3 Core**, and native **PipeWire**.
 
 ## Features
-- **20 Hardware-Accelerated OpenGL 3.3 Core Styles:**
+- **28 Hardware-Accelerated OpenGL 3.3 Core Styles:**
   - *Classic & Glow Bars:* Fire, Aurora, Aurora Neon, Classic VU + Peak, Neon Prism, Glass Pillars + Peak, Mirror Aurora 70/30
   - *GPU Particle Sparks:* Ice Sparks, Volcano Sparks
   - *LED Matrix & Horizontal:* LED Matrix, Mirror LED Matrix, Horizontal Mirror Wave
-  - *True Stereo (L/R Independent FFT):* Stereo Horizontal (L ⇄ R), Stereo Dual-Wing + Mirror
+  - *True Stereo (L/R Independent FFT):* Stereo Horizontal (L ⇄ R), Stereo Dual-Wing + Mirror, Winamp Scope Ribbons, 3D Rotating Bars
   - *Circular, Lightning & Organic:* Lightning Ring, Circular Spectrum, Radial Dotted Wave, Kick Pump & Stars, Shockwave Rings, Spectral Mandala
+  - *3D Perspective, Wireframe & Retro Winamp:* 3D Wave Terrain, 3D Rotating Bars, 3D Radial Disc, Spiral Vortex Mesh, Neon Tunnel Warp, Hyperspace Lasers, Cyber Core Cylinder, Winamp Scope Ribbons
 - **Native PipeWire Capture (`libpipewire-0.3`):** Connects directly to PipeWire's real-time audio graph (`stream.capture.sink = true`) with live output device selection (`Automatic (Default)` or any connected speaker/headphone sink).
 - **Adaptive Per-Band Normalization:** 4096-point KissFFT with smooth EMA (99%/1%) per-band ceiling adaptation so bars remain lively across volume changes within 1–2 seconds.
 - **Ultra-Low CPU & GPU Footprint:** Direct-to-swapchain `QOpenGLWindow` (zero pixel copies), VSync-locked rendering, pre-allocated GPU buffers, and automatic silence sleep mode.
 - **Compact Floating Control Panel (System Tray & Click-Outside Dismiss):**
-  1. Style (`◀ / ▶`, 20 styles, hold-to-repeat)
+  1. Style (`◀ / ▶`, 28 styles, hold-to-repeat)
   2. Bar Count (`◀ / ▶`, 8–50 bars, default 20, hold-to-repeat)
   3. Opacity (`◀ / ▶`, 20%–100% pure black background, default 80%, hold-to-repeat)
   4. Audio Output (`◀ / ▶`, automatic or specific PipeWire sink)
