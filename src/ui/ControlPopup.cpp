@@ -263,8 +263,12 @@ void ControlPopup::updateScreenText(const QString& screenName) {
 
 void ControlPopup::updateModeText(bool wallpaperMode, bool bridgeAvailable) {
     if (bridgeAvailable) {
-        m_modeRow.valueLabel->setText(wallpaperMode ? QStringLiteral("Wallpaper (GNOME)")
-                                                    : QStringLiteral("Desktop Window"));
+#ifdef _WIN32
+        const QString wpLabel = QStringLiteral("Wallpaper (Windows)");
+#else
+        const QString wpLabel = QStringLiteral("Wallpaper (GNOME)");
+#endif
+        m_modeRow.valueLabel->setText(wallpaperMode ? wpLabel : QStringLiteral("Desktop Window"));
         m_bridgeHint->setVisible(false);
     } else {
         m_modeRow.valueLabel->setText(QStringLiteral("Desktop Window"));

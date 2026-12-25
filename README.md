@@ -1,6 +1,6 @@
 # Beyco
 
-A lightweight, hardware-accelerated, real-time system audio spectrum visualizer for **Ubuntu 26.04 LTS (Wayland / GNOME)** written in **C++20**, **Qt 6**, **OpenGL 3.3 Core**, and native **PipeWire**.
+A lightweight, hardware-accelerated, real-time system audio spectrum visualizer for **Linux (Ubuntu / Debian)** and **Windows 10/11** written in **C++20**, **Qt 6**, **OpenGL 3.3 Core**, native **PipeWire** (Linux), and native **WASAPI Loopback** (Windows).
 
 ## Features
 - **28 Hardware-Accelerated OpenGL 3.3 Core Styles:**
@@ -10,7 +10,9 @@ A lightweight, hardware-accelerated, real-time system audio spectrum visualizer 
   - *True Stereo (L/R Independent FFT):* Stereo Horizontal (L ⇄ R), Stereo Dual-Wing + Mirror, Winamp Scope Ribbons, 3D Rotating Bars
   - *Circular, Lightning & Organic:* Lightning Ring, Circular Spectrum, Radial Dotted Wave, Kick Pump & Stars, Shockwave Rings, Spectral Mandala
   - *3D Perspective, Wireframe & Retro Winamp:* 3D Wave Terrain, 3D Rotating Bars, 3D Radial Disc, Spiral Vortex Mesh, Neon Tunnel Warp, Hyperspace Lasers, Cyber Core Cylinder, Winamp Scope Ribbons
-- **Native PipeWire Capture (`libpipewire-0.3`):** Connects directly to PipeWire's real-time audio graph (`stream.capture.sink = true`) with live output device selection (`Automatic (Default)` or any connected speaker/headphone sink).
+- **Native System Audio Capture:**
+  - *Linux:* Native PipeWire (`libpipewire-0.3`, `stream.capture.sink = true`) with live speaker/headphone output selection.
+  - *Windows 10/11:* Native WASAPI Loopback (`IMMDeviceEnumerator` + `AUDCLNT_STREAMFLAGS_LOOPBACK`) with live output device selection and hotplug support.
 - **Adaptive Per-Band Normalization:** 4096-point KissFFT with smooth EMA (99%/1%) per-band ceiling adaptation so bars remain lively across volume changes within 1–2 seconds.
 - **Ultra-Low CPU & GPU Footprint:** Direct-to-swapchain `QOpenGLWindow` (zero pixel copies), VSync-locked rendering, pre-allocated GPU buffers, and automatic silence sleep mode.
 - **Compact Floating Control Panel (System Tray & Click-Outside Dismiss):**
@@ -25,6 +27,9 @@ A lightweight, hardware-accelerated, real-time system audio spectrum visualizer 
 - **MIT Licensed** with native **Ubuntu AppCenter** (`core26` / `strict` Snap) and **Debian/Ubuntu (`.deb`)** packaging.
 
 ## Installation
+
+### Windows 10 / 11 (Portable `.zip`)
+Download `Beyco-v*-win64.zip` from [GitHub Releases](https://github.com/beycankahraman/beyco/releases), extract it anywhere, and launch `beyco.exe`. Beyco automatically embeds into the Windows desktop wallpaper layer (`WorkerW`) behind your desktop icons and places a control icon in the system tray (switch live between **Wallpaper (Windows)** and **Desktop Window** anytime).
 
 ### Debian, Ubuntu, Linux Mint, Pop!_OS (`.deb`)
 Download the latest `.deb` package for your distribution from [GitHub Releases](https://github.com/beycankahraman/beyco/releases) and install it with:

@@ -31,5 +31,5 @@ Tracking major feature milestones and platform support for **Beyco**.
 ## BEY-4: Windows 10/11 Cross-Platform Support
 - **Title:** Windows 10/11 Port (WASAPI Loopback Audio & Desktop Wallpaper Layer)
 - **Description:** Split `src/audio/` into platform backends by implementing `AudioCapture_wasapi.cpp` (Windows WASAPI Loopback capture for system speaker output + output device selection), add `#ifdef _WIN32` single-instance support, integrate Windows `WorkerW` desktop background embedding for multi-monitor wallpaper mode, and configure Windows CMake + installer packaging.
-- **Status:** Planned
-- **CompleteTime:** -
+- **Status:** Completed
+- **CompleteTime:** 2026-12-25 15:14 (Native WASAPI Loopback with live device hotplug, Windows 10/11 24H2+ `WorkerW` wallpaper mode with DPI-exact `MONITORINFOEXW`, `beyco.ico`/`.rc`, and automated `windows-latest` MSVC GitHub Actions portable `.zip` release workflow)

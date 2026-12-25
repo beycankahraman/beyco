@@ -11,6 +11,9 @@
 #include <cstdint>
 #include <mutex>
 
+#ifdef _WIN32
+#include <thread>
+#else
 struct pw_thread_loop;
 struct pw_context;
 struct pw_core;
@@ -19,17 +22,18 @@ struct pw_stream;
 struct spa_hook;
 struct spa_dict;
 struct spa_pod;
+#endif
 
 namespace beyco {
 
 struct AudioDevice {
-    QString id;    // "" for Automatic (Default Sink), or PipeWire sink node.name
+    QString id;    // "" for Automatic (Default Output), or platform sink/endpoint ID
     QString name;  // Human-friendly description
 };
 
-// Native PipeWire (libpipewire-0.3) sink monitor capture.
-// Connects directly to PipeWire's real-time audio graph (PW_KEY_STREAM_CAPTURE_SINK="true"),
-// eliminating pipewire-pulse monitor buffering stalls and extra IPC copies.
+// Cross-platform system audio output loopback capture:
+// - Linux:   Native PipeWire (libpipewire-0.3, PW_KEY_STREAM_CAPTURE_SINK="true")
+// - Windows: Native WASAPI Loopback (IMMDeviceEnumerator + AUDCLNT_STREAMFLAGS_LOOPBACK)
 class AudioCapture : public QObject {
     Q_OBJECT
 
@@ -77,6 +81,15 @@ signals:
     void statusChanged(bool connected, const QString& message);
 
 private:
+#ifdef _WIN32
+    void captureThreadMain();
+    void refreshDevicesFromEnumerator(void* enumeratorPtr);
+
+    std::thread m_captureThread;
+    std::atomic<bool> m_stopRequested{false};
+    std::atomic<bool> m_reopenRequested{false};
+    std::atomic<bool> m_refreshDevicesRequested{false};
+#else
     struct SinkEntry {
         QString id;
         QString name;
@@ -105,9 +118,11 @@ private:
     spa_hook* m_registryListener = nullptr;
     spa_hook* m_streamListener = nullptr;
 
+    QMap<uint32_t, SinkEntry> m_sinksByGlobalId;
+#endif
+
     mutable std::mutex m_mutex;
     QString m_selectedDeviceId;
-    QMap<uint32_t, SinkEntry> m_sinksByGlobalId;
     QVector<AudioDevice> m_devices;
     QString m_streamDiag;
 

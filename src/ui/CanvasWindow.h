@@ -6,7 +6,9 @@
 #include "render/ShaderProgram.h"
 #include "styles/IVisualizerStyle.h"
 
+#ifndef _WIN32
 #include <QDBusServiceWatcher>
+#endif
 #include <QElapsedTimer>
 #include <QOpenGLFunctions_3_3_Core>
 #include <QOpenGLWindow>
@@ -89,7 +91,11 @@ private:
     int m_screenSwitchSeq = 0;
     int m_currentScreenIndex = 0;
     QScreen* m_currentScreen = nullptr;
+#ifdef _WIN32
+    void* m_winWorkerW = nullptr;
+#else
     QDBusServiceWatcher* m_bridgeWatcher = nullptr;
+#endif
     std::FILE* m_logFile = nullptr;
     std::size_t m_lastLoggedCb = 0;
     int m_debugPaintTicks = 0;

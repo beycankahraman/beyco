@@ -10,8 +10,19 @@
 #include "styles/StyleRadialAndEffects.h"
 #include "styles/StyleSparks.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <dwmapi.h>
+#else
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#endif
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -20,6 +31,86 @@
 #include <cstdio>
 
 namespace beyco {
+
+#ifdef _WIN32
+namespace {
+
+struct WorkerWSearch {
+    HWND workerW = nullptr;
+};
+
+BOOL CALLBACK findWorkerWProc(HWND topHandle, LPARAM lParam) {
+    HWND shellView = FindWindowExW(topHandle, nullptr, L"SHELLDLL_DefView", nullptr);
+    if (shellView != nullptr) {
+        auto* search = reinterpret_cast<WorkerWSearch*>(lParam);
+        // Classic Windows 10 / Windows 11 23H2: WorkerW is the sibling immediately behind SHELLDLL_DefView's parent
+        search->workerW = FindWindowExW(nullptr, topHandle, L"WorkerW", nullptr);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+// Spawns and locates the desktop wallpaper WorkerW layer behind desktop icons
+// (supports both Windows 10/11 23H2 sibling WorkerW and Windows 11 24H2+ child WorkerW).
+HWND resolveWindowsWallpaperParent() {
+    HWND progman = FindWindowW(L"Progman", nullptr);
+    if (!progman) {
+        return nullptr;
+    }
+    DWORD_PTR result = 0;
+    SendMessageTimeoutW(progman, 0x052C, 0xD, 0x1, SMTO_NORMAL, 1000, &result);
+
+    WorkerWSearch search;
+    EnumWindows(findWorkerWProc, reinterpret_cast<LPARAM>(&search));
+    if (search.workerW) {
+        return search.workerW;
+    }
+
+    // Windows 11 24H2+: WorkerW wallpaper layer is a direct child of Progman
+    HWND childWorker = FindWindowExW(progman, nullptr, L"WorkerW", nullptr);
+    if (childWorker) {
+        return childWorker;
+    }
+    return progman;
+}
+
+struct MonitorRectQuery {
+    std::wstring targetDevice;
+    bool useFullMonitor = true;
+    bool found = false;
+    RECT rect{};
+};
+
+BOOL CALLBACK findMonitorRectProc(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
+    auto* q = reinterpret_cast<MonitorRectQuery*>(lParam);
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(hMon, &mi)) {
+        if (q->targetDevice == mi.szDevice) {
+            q->rect = q->useFullMonitor ? mi.rcMonitor : mi.rcWork;
+            q->found = true;
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+void enableWindowsOpenGLAlpha(HWND hwnd) {
+    if (!hwnd) return;
+    // Unlock true DWM per-pixel alpha transparency for OpenGL windows without frosted blur
+    HRGN emptyRgn = CreateRectRgn(0, 0, -1, -1);
+    DWM_BLURBEHIND bb{};
+    bb.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
+    bb.fEnable = TRUE;
+    bb.hRgnBlur = emptyRgn;
+    DwmEnableBlurBehindWindow(hwnd, &bb);
+    if (emptyRgn) {
+        DeleteObject(emptyRgn);
+    }
+}
+
+} // namespace
+#endif
 
 CanvasWindow::CanvasWindow(AudioCapture* audio)
     : QOpenGLWindow(QOpenGLWindow::NoPartialUpdate)
@@ -90,6 +181,10 @@ CanvasWindow::CanvasWindow(AudioCapture* audio)
     m_sessionClock.start();
     m_timer.start(16);
 
+#ifdef _WIN32
+    // Windows built-in WorkerW wallpaper layer is always available without external extensions
+    m_bridgeAvailable = true;
+#else
     // Watch GNOME Shell Wallpaper Bridge (net.beycan.BeycoBridge) dynamically
     m_bridgeWatcher = new QDBusServiceWatcher(
         QStringLiteral("net.beycan.BeycoBridge"),
@@ -103,10 +198,25 @@ CanvasWindow::CanvasWindow(AudioCapture* audio)
         setBridgeAvailable(false);
     });
     detectWallpaperBridge();
+#endif
 }
 
 CanvasWindow::~CanvasWindow() {
     m_timer.stop();
+#ifdef _WIN32
+    if (m_winWorkerW) {
+        HWND hwnd = reinterpret_cast<HWND>(winId());
+        HWND worker = reinterpret_cast<HWND>(m_winWorkerW);
+        if (hwnd) {
+            ShowWindow(hwnd, SW_HIDE);
+            SetParent(hwnd, nullptr);
+        }
+        if (worker) {
+            InvalidateRect(worker, nullptr, TRUE);
+        }
+        m_winWorkerW = nullptr;
+    }
+#endif
     if (m_logFile) {
         std::fclose(m_logFile);
         m_logFile = nullptr;
@@ -173,9 +283,13 @@ void CanvasWindow::setDebugLogging(bool enabled, const QString& logPath) {
 }
 
 void CanvasWindow::detectWallpaperBridge() {
+#ifdef _WIN32
+    setBridgeAvailable(true);
+#else
     auto* iface = QDBusConnection::sessionBus().interface();
     const bool available = iface && iface->isServiceRegistered(QStringLiteral("net.beycan.BeycoBridge"));
     setBridgeAvailable(available);
+#endif
 }
 
 void CanvasWindow::setBridgeAvailable(bool available) {
@@ -204,6 +318,90 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
     m_currentScreen = targetScreen;
     m_currentScreenIndex = std::max(0, screenIndex);
 
+#ifdef _WIN32
+    const bool useWallpaper = m_wallpaperModeEnabled;
+    const QRect targetRect = useWallpaper ? targetScreen->geometry() : targetScreen->availableGeometry();
+    const qreal dpr = targetScreen->devicePixelRatio();
+
+    setScreen(targetScreen);
+    setWindowState(Qt::WindowNoState);
+    setTitle(QStringLiteral("Beyco"));
+    if (!isVisible()) {
+        setGeometry(targetRect);
+        show();
+    }
+
+    HWND hwnd = reinterpret_cast<HWND>(winId());
+    if (hwnd) {
+        enableWindowsOpenGLAlpha(hwnd);
+
+        // Resolve exact physical monitor coordinates via Win32 MONITORINFOEXW (DPI-scaling proof!)
+        MonitorRectQuery mq;
+        mq.targetDevice = targetScreen->name().toStdWString();
+        mq.useFullMonitor = useWallpaper;
+        EnumDisplayMonitors(nullptr, nullptr, findMonitorRectProc, reinterpret_cast<LPARAM>(&mq));
+
+        int physX = static_cast<int>(std::lround(targetRect.x() * dpr));
+        int physY = static_cast<int>(std::lround(targetRect.y() * dpr));
+        int physW = std::max(1, static_cast<int>(std::lround(targetRect.width() * dpr)));
+        int physH = std::max(1, static_cast<int>(std::lround(targetRect.height() * dpr)));
+        if (mq.found) {
+            physX = mq.rect.left;
+            physY = mq.rect.top;
+            physW = std::max(1, static_cast<int>(mq.rect.right - mq.rect.left));
+            physH = std::max(1, static_cast<int>(mq.rect.bottom - mq.rect.top));
+        }
+
+        if (useWallpaper) {
+            HWND workerW = resolveWindowsWallpaperParent();
+            if (workerW) {
+                m_winWorkerW = workerW;
+                LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+                style = (style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE;
+                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+
+                LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
+                exStyle &= ~WS_EX_APPWINDOW;
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
+
+                SetParent(hwnd, workerW);
+
+                RECT rc{physX, physY, physX + physW, physY + physH};
+                MapWindowPoints(nullptr, workerW, reinterpret_cast<LPPOINT>(&rc), 2);
+                SetWindowPos(hwnd, HWND_TOP, rc.left, rc.top,
+                             rc.right - rc.left, rc.bottom - rc.top,
+                             SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+                m_forceRedraw = true;
+                requestUpdate();
+                return;
+            }
+        }
+
+        // Standalone Desktop Window mode (detached from WorkerW, interactive right-click)
+        if (m_winWorkerW) {
+            HWND oldWorker = reinterpret_cast<HWND>(m_winWorkerW);
+            SetParent(hwnd, nullptr);
+            InvalidateRect(oldWorker, nullptr, TRUE);
+            m_winWorkerW = nullptr;
+        }
+        LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        style = (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+
+        LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        exStyle = (exStyle & ~(WS_EX_TRANSPARENT | WS_EX_APPWINDOW)) | WS_EX_TOOLWINDOW;
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
+
+        SetWindowPos(hwnd, HWND_BOTTOM, physX, physY, physW, physH,
+                     SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    }
+
+    setGeometry(targetRect);
+    m_forceRedraw = true;
+    requestUpdate();
+    return;
+#else
     const QRect avail = targetScreen->availableGeometry();
     const bool isWayland = QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive);
     const bool useWallpaperBridge = m_bridgeAvailable && m_wallpaperModeEnabled;
@@ -309,6 +507,7 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
             requestUpdate();
         });
     });
+#endif
 }
 
 void CanvasWindow::initializeGL() {

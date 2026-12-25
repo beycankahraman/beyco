@@ -2,7 +2,11 @@
 #include "ui/SingleInstance.h"
 
 #include <QLocalSocket>
+#ifdef _WIN32
+#include <QtGlobal>
+#else
 #include <unistd.h>
+#endif
 
 namespace beyco {
 
@@ -14,7 +18,12 @@ SingleInstance::~SingleInstance() {
 }
 
 QString SingleInstance::socketName() const {
+#ifdef _WIN32
+    const QString user = qEnvironmentVariable("USERNAME", QStringLiteral("default"));
+    return QStringLiteral("net.beycan.beyco.instance.%1").arg(user);
+#else
     return QStringLiteral("net.beycan.beyco.instance.%1").arg(static_cast<qulonglong>(::getuid()));
+#endif
 }
 
 bool SingleInstance::notifyExistingInstance() {
