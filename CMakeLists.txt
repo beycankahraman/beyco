@@ -127,7 +127,7 @@ if(WIN32)
         gdi32
     )
     # Built-in radix-2 Cooley-Tukey FFT on Windows (zero external FFT dependency)
-    target_compile_definitions(beyco PRIVATE BEYCO_USE_KISSFFT=0)
+    target_compile_definitions(beyco PRIVATE BEYCO_USE_KISSFFT=0 _CRT_SECURE_NO_WARNINGS)
     if(MSVC)
         target_compile_options(beyco PRIVATE /W3 /permissive- /utf-8)
     else()

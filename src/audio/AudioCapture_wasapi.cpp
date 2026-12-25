@@ -510,9 +510,9 @@ void AudioCapture::captureThreadMain() {
                         }
 
                         if (!tmpMono.empty()) {
-                            m_ringL.push(tmpL.data(), tmpL.size());
-                            m_ringR.push(tmpR.data(), tmpR.size());
-                            m_ring.push(tmpMono.data(), tmpMono.size());
+                            m_ringL.pushBlock(tmpL.data(), tmpL.size());
+                            m_ringR.pushBlock(tmpR.data(), tmpR.size());
+                            m_ring.pushBlock(tmpMono.data(), tmpMono.size());
                             m_recentPeak.store(peak, std::memory_order_relaxed);
                             m_lastCallbackFrames.store(tmpMono.size(), std::memory_order_relaxed);
                             m_callbackCount.fetch_add(1, std::memory_order_relaxed);
