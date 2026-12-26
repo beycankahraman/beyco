@@ -93,6 +93,7 @@ private:
     QScreen* m_currentScreen = nullptr;
 #ifdef _WIN32
     void* m_winWorkerW = nullptr;
+    bool m_pendingWinWallpaperAttach = false;
 #else
     QDBusServiceWatcher* m_bridgeWatcher = nullptr;
 #endif

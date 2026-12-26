@@ -353,6 +353,28 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         }
 
         if (useWallpaper) {
+            // Wait until Qt's QOpenGLWindow finishes its initial top-level QExposeEvent and
+            // initializeGL() before reparenting into WorkerW. Calling SetParent(WS_CHILD) before
+            // the first expose prevents Qt from initializing the WGL OpenGL context on Windows!
+            if (!m_glReady) {
+                m_pendingWinWallpaperAttach = true;
+                LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+                style = (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE;
+                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+
+                LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
+                exStyle &= ~WS_EX_APPWINDOW;
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
+
+                SetWindowPos(hwnd, HWND_BOTTOM, physX, physY, physW, physH,
+                             SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+                m_forceRedraw = true;
+                requestUpdate();
+                return;
+            }
+
+            m_pendingWinWallpaperAttach = false;
             HWND workerW = resolveWindowsWallpaperParent();
             if (workerW) {
                 m_winWorkerW = workerW;
@@ -372,6 +394,8 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                 SetWindowPos(hwnd, HWND_TOP, rc.left, rc.top,
                              rc.right - rc.left, rc.bottom - rc.top,
                              SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+                ShowWindow(hwnd, SW_SHOWNA);
+                UpdateWindow(hwnd);
                 m_forceRedraw = true;
                 requestUpdate();
                 return;
@@ -379,6 +403,7 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         }
 
         // Standalone Desktop Window mode (detached from WorkerW, interactive right-click)
+        m_pendingWinWallpaperAttach = false;
         if (m_winWorkerW) {
             HWND oldWorker = reinterpret_cast<HWND>(m_winWorkerW);
             SetParent(hwnd, nullptr);
@@ -528,6 +553,20 @@ void CanvasWindow::initializeGL() {
 
     m_glReady = true;
     m_forceRedraw = true;
+
+#ifdef _WIN32
+    if (m_pendingWinWallpaperAttach && m_wallpaperModeEnabled && m_currentScreen) {
+        const int seq = ++m_screenSwitchSeq;
+        QTimer::singleShot(120, this, [this, seq]() {
+            if (seq != m_screenSwitchSeq || !m_pendingWinWallpaperAttach ||
+                !m_wallpaperModeEnabled || !m_currentScreen) {
+                return;
+            }
+            m_pendingWinWallpaperAttach = false;
+            applyScreen(m_currentScreen, m_currentScreenIndex);
+        });
+    }
+#endif
 }
 
 void CanvasWindow::resizeGL(int w, int h) {
