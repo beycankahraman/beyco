@@ -43,7 +43,13 @@ BOOL CALLBACK findWorkerWProc(HWND topHandle, LPARAM lParam) {
     HWND shellView = FindWindowExW(topHandle, nullptr, L"SHELLDLL_DefView", nullptr);
     if (shellView != nullptr) {
         auto* search = reinterpret_cast<WorkerWSearch*>(lParam);
-        // Classic Windows 10 / Windows 11 23H2: WorkerW is the sibling immediately behind SHELLDLL_DefView's parent
+        // 1) Windows 11 24H2+ ("Raised Desktop"): WorkerW wallpaper layer is a direct child of Progman (topHandle)
+        HWND childWorker = FindWindowExW(topHandle, nullptr, L"WorkerW", nullptr);
+        if (childWorker != nullptr) {
+            search->workerW = childWorker;
+            return FALSE;
+        }
+        // 2) Windows 10 / Windows 11 pre-24H2: WorkerW is the top-level sibling immediately after SHELLDLL_DefView's parent
         search->workerW = FindWindowExW(nullptr, topHandle, L"WorkerW", nullptr);
         return FALSE;
     }
@@ -51,7 +57,7 @@ BOOL CALLBACK findWorkerWProc(HWND topHandle, LPARAM lParam) {
 }
 
 // Spawns and locates the desktop wallpaper WorkerW layer behind desktop icons
-// (supports both Windows 10/11 23H2 sibling WorkerW and Windows 11 24H2+ child WorkerW).
+// (supports both Windows 11 24H2+ child WorkerW and Windows 10/11 23H2 sibling WorkerW).
 HWND resolveWindowsWallpaperParent() {
     HWND progman = FindWindowW(L"Progman", nullptr);
     if (!progman) {
@@ -66,12 +72,15 @@ HWND resolveWindowsWallpaperParent() {
         return search.workerW;
     }
 
-    // Windows 11 24H2+: WorkerW wallpaper layer is a direct child of Progman
-    HWND childWorker = FindWindowExW(progman, nullptr, L"WorkerW", nullptr);
-    if (childWorker) {
-        return childWorker;
+    // Fallback: trigger classic 0x052C (0, 0) variant and check Progman child directly
+    SendMessageTimeoutW(progman, 0x052C, 0, 0, SMTO_NORMAL, 1000, &result);
+    EnumWindows(findWorkerWProc, reinterpret_cast<LPARAM>(&search));
+    if (search.workerW) {
+        return search.workerW;
     }
-    return progman;
+
+    HWND childWorker = FindWindowExW(progman, nullptr, L"WorkerW", nullptr);
+    return childWorker ? childWorker : progman;
 }
 
 struct MonitorRectQuery {
@@ -120,8 +129,12 @@ CanvasWindow::CanvasWindow(AudioCapture* audio)
     setObjectName(QStringLiteral("BeycoCanvas"));
     setTitle(QStringLiteral("BeycoCanvas"));
 
-    // Frameless, borderless desktop canvas (stays on bottom on X11/supported compositors)
+    // Frameless, borderless desktop canvas (stays on bottom on X11/Windows without stealing focus)
+#ifdef _WIN32
+    setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnBottomHint | Qt::WindowDoesNotAcceptFocus);
+#else
     setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnBottomHint);
+#endif
 
     // 32-bit RGBA OpenGL 3.3 Core with VSync lock (zero tearing, low GPU/CPU)
     QSurfaceFormat fmt;
@@ -322,13 +335,23 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
     const bool useWallpaper = m_wallpaperModeEnabled;
     const QRect targetRect = useWallpaper ? targetScreen->geometry() : targetScreen->availableGeometry();
     const qreal dpr = targetScreen->devicePixelRatio();
+    const bool firstShow = !isVisible();
 
-    setScreen(targetScreen);
-    setWindowState(Qt::WindowNoState);
-    setTitle(QStringLiteral("Beyco"));
-    if (!isVisible()) {
+    if (firstShow) {
+        setScreen(targetScreen);
+        setWindowState(Qt::WindowNoState);
+        setTitle(QStringLiteral("Beyco"));
+        // On first launch in Wallpaper mode, open briefly as a non-activating bottom window so
+        // Qt completes its initial top-level QExposeEvent + WGL initializeGL() cleanly, then
+        // attach to WorkerW inside the running event loop (same path that works on monitor switch!).
+        if (useWallpaper) {
+            m_pendingWinWallpaperAttach = true;
+        }
         setGeometry(targetRect);
         show();
+    } else if (!useWallpaper) {
+        setScreen(targetScreen);
+        setWindowState(Qt::WindowNoState);
     }
 
     HWND hwnd = reinterpret_cast<HWND>(winId());
@@ -353,10 +376,10 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         }
 
         if (useWallpaper) {
-            // Wait until Qt's QOpenGLWindow finishes its initial top-level QExposeEvent and
-            // initializeGL() before reparenting into WorkerW. Calling SetParent(WS_CHILD) before
-            // the first expose prevents Qt from initializing the WGL OpenGL context on Windows!
-            if (!m_glReady) {
+            // Always defer initial WorkerW reparenting until the Qt event loop is running and
+            // WGL OpenGL has painted its first frame (avoids both synchronous show()->initializeGL
+            // races and Windows activating a newly shown fullscreen popup on top of other windows).
+            if (firstShow || !m_glReady) {
                 m_pendingWinWallpaperAttach = true;
                 LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
                 style = (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE;
@@ -369,6 +392,31 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
 
                 SetWindowPos(hwnd, HWND_BOTTOM, physX, physY, physW, physH,
                              SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+
+                const int seq = ++m_screenSwitchSeq;
+                auto runDeferredAttach = [this, seq]() {
+                    if (seq != m_screenSwitchSeq || !m_wallpaperModeEnabled || !m_currentScreen) {
+                        return;
+                    }
+                    if (!m_glReady) {
+                        return;
+                    }
+                    m_pendingWinWallpaperAttach = false;
+                    applyScreen(m_currentScreen, m_currentScreenIndex);
+                };
+                QTimer::singleShot(150, this, runDeferredAttach);
+                QTimer::singleShot(500, this, [this]() {
+                    if (!m_wallpaperModeEnabled || !m_currentScreen || !m_glReady) {
+                        return;
+                    }
+                    HWND h = reinterpret_cast<HWND>(winId());
+                    HWND expectedParent = reinterpret_cast<HWND>(m_winWorkerW);
+                    if (!h || !expectedParent || GetParent(h) != expectedParent) {
+                        m_pendingWinWallpaperAttach = false;
+                        applyScreen(m_currentScreen, m_currentScreenIndex);
+                    }
+                });
+
                 m_forceRedraw = true;
                 requestUpdate();
                 return;
@@ -376,8 +424,14 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
 
             m_pendingWinWallpaperAttach = false;
             HWND workerW = resolveWindowsWallpaperParent();
-            if (workerW) {
+            if (workerW && workerW != hwnd) {
                 m_winWorkerW = workerW;
+
+                // Per Microsoft Win32 SetParent rules: call SetParent FIRST, then update WS_CHILD/WS_POPUP!
+                if (GetParent(hwnd) != workerW) {
+                    SetParent(hwnd, workerW);
+                }
+
                 LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
                 style = (style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE;
                 SetWindowLongPtrW(hwnd, GWL_STYLE, style);
@@ -386,8 +440,6 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                 exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
                 exStyle &= ~WS_EX_APPWINDOW;
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
-
-                SetParent(hwnd, workerW);
 
                 RECT rc{physX, physY, physX + physW, physY + physH};
                 MapWindowPoints(nullptr, workerW, reinterpret_cast<LPPOINT>(&rc), 2);

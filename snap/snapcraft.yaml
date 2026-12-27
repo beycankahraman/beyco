@@ -1,6 +1,6 @@
 name: beyco
 base: core26
-version: '1.1.0'
+version: '1.2.0'
 title: Beyco
 summary: Real-time OpenGL 3.3 system audio spectrum visualizer for Ubuntu
 description: |
