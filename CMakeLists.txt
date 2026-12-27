@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(beyco
-    VERSION 1.2.0
+    VERSION 1.2.1
     DESCRIPTION "Real-time OpenGL 3.3 system audio spectrum visualizer for Linux and Windows"
     LANGUAGES CXX
 )
