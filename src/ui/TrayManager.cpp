@@ -2,12 +2,18 @@
 #include "ui/TrayManager.h"
 
 #include <QIcon>
+#include <QSize>
 
 namespace beyco {
 
 TrayManager::TrayManager(QObject* parent)
     : QObject(parent) {
-    m_tray.setIcon(QIcon(QStringLiteral(":/icons/beyco.png")));
+    QIcon trayIcon;
+    trayIcon.addFile(QStringLiteral(":/icons/beyco_tray_16.png"), QSize(16, 16));
+    trayIcon.addFile(QStringLiteral(":/icons/beyco_tray_24.png"), QSize(24, 24));
+    trayIcon.addFile(QStringLiteral(":/icons/beyco_tray_32.png"), QSize(32, 32));
+    trayIcon.addFile(QStringLiteral(":/icons/beyco_tray.png"), QSize(128, 128));
+    m_tray.setIcon(trayIcon);
     m_tray.setToolTip(QStringLiteral("Beyco — Audio Visualizer"));
 
     auto* openPanel = m_menu.addAction(QStringLiteral("Open Control Panel"));

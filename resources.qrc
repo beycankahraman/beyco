@@ -2,5 +2,9 @@
     <qresource prefix="/icons">
         <file alias="beyco.png">assets/beyco.png</file>
         <file alias="beyco.svg">assets/beyco.svg</file>
+        <file alias="beyco_tray.png">assets/beyco_tray.png</file>
+        <file alias="beyco_tray_16.png">assets/beyco_tray_16.png</file>
+        <file alias="beyco_tray_24.png">assets/beyco_tray_24.png</file>
+        <file alias="beyco_tray_32.png">assets/beyco_tray_32.png</file>
     </qresource>
 </RCC>
