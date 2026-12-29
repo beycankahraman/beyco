@@ -209,6 +209,18 @@ bool isWindowBehindProgman(HWND hwnd) {
 }
 
 
+// Forces Windows Explorer to clear stale pixels left in the legacy Windows 10 WorkerW
+// surface and repaint the user's real desktop wallpaper without modifying saved settings.
+void refreshWindowsDesktopWallpaper() {
+    wchar_t wallpaperPath[MAX_PATH] = {};
+    if (SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, wallpaperPath, 0) &&
+        wallpaperPath[0] != L'\0') {
+        SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, wallpaperPath, SPIF_SENDCHANGE);
+    } else {
+        SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, nullptr, SPIF_SENDCHANGE);
+    }
+}
+
 void setWindowsOpenGLAlpha(HWND hwnd, bool enabled) {
     if (!hwnd) return;
     // DwmEnableBlurBehindWindow is valid only for top-level windows; disable before WS_CHILD reparenting.
@@ -342,6 +354,8 @@ CanvasWindow::~CanvasWindow() {
         if (hwnd) {
             ShowWindow(hwnd, SW_HIDE);
             SetParent(hwnd, nullptr);
+            LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            SetWindowLongPtrW(hwnd, GWL_STYLE, (style & ~WS_CHILD) | WS_POPUP);
         }
         if (parent) {
             InvalidateRect(parent, nullptr, TRUE);
@@ -350,6 +364,7 @@ CanvasWindow::~CanvasWindow() {
         m_winShellView = nullptr;
         m_winChildWorker = nullptr;
         m_winRaisedDesktop = false;
+        refreshWindowsDesktopWallpaper();
     }
 #endif
     if (m_logFile) {
@@ -683,12 +698,14 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         destroyWinRaisedDesktopHost();
         if (m_winWallpaperParent) {
             HWND oldParent = reinterpret_cast<HWND>(m_winWallpaperParent);
+            ShowWindow(hwnd, SW_HIDE);
             SetParent(hwnd, nullptr);
             InvalidateRect(oldParent, nullptr, TRUE);
             m_winWallpaperParent = nullptr;
             m_winShellView = nullptr;
             m_winChildWorker = nullptr;
             m_winRaisedDesktop = false;
+            refreshWindowsDesktopWallpaper();
         }
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
         style = (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE;
