@@ -68,6 +68,15 @@ private:
     void updateTimerCadence(bool idle);
     void detectWallpaperBridge();
     void setBridgeAvailable(bool available);
+#ifdef _WIN32
+    bool ensureWinRaisedDesktopHost(void* progman, void* shellView, void* childWorker,
+                                    int physX, int physY, int physW, int physH);
+    void destroyWinRaisedDesktopHost();
+    bool ensureWinRaisedDesktopBuffers(int w, int h);
+    void releaseWinRaisedDesktopBuffers();
+    void updateWinRaisedDesktopOpacity();
+    void presentWinRaisedDesktopFrame();
+#endif
 
     AudioCapture* m_audio = nullptr;
     SpectrumAnalyzer m_analyzer;
@@ -99,6 +108,18 @@ private:
     void* m_winWallpaperParent = nullptr;
     void* m_winShellView = nullptr;
     void* m_winChildWorker = nullptr;
+    void* m_winWallpaperHost = nullptr;   // Native WS_CHILD | WS_EX_LAYERED inside Progman (child[1])
+    void* m_winDibDc = nullptr;           // Compatible memory DC for bottom-up 32-bit BGRA DIB
+    void* m_winDibBitmap = nullptr;       // HBITMAP from CreateDIBSection
+    void* m_winDibOldBitmap = nullptr;    // Original HBITMAP in m_winDibDc
+    void* m_winDibBits = nullptr;         // Direct pixel buffer for async PBO readback
+    int m_winHostW = 0;
+    int m_winHostH = 0;
+    unsigned int m_winFbo = 0;
+    unsigned int m_winFboTex = 0;
+    unsigned int m_winPbo[2] = {0, 0};
+    int m_winPboIndex = 0;
+    bool m_winPboPrimed = false;
     bool m_winRaisedDesktop = false;
     bool m_pendingWinWallpaperAttach = false;
     QElapsedTimer m_winZOrderClock;

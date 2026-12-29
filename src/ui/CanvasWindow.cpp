@@ -29,6 +29,7 @@
 #include <QSurfaceFormat>
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 namespace beyco {
 
@@ -36,7 +37,53 @@ namespace beyco {
 #ifndef WS_EX_NOREDIRECTIONBITMAP
 #define WS_EX_NOREDIRECTIONBITMAP 0x00200000L
 #endif
+#ifndef GL_BGRA
+#define GL_BGRA 0x80E1
+#endif
 namespace {
+
+constexpr wchar_t kBeycoWallpaperHostClass[] = L"BeycoWallpaperHostWindow";
+
+struct WinHostPaintState {
+    HDC dibDc = nullptr;
+    int width = 0;
+    int height = 0;
+};
+
+LRESULT CALLBACK beycoWallpaperHostWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (msg == WM_ERASEBKGND) {
+        return 1;
+    }
+    if (msg == WM_PAINT) {
+        PAINTSTRUCT ps{};
+        HDC hdc = BeginPaint(hwnd, &ps);
+        auto* state = reinterpret_cast<WinHostPaintState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        if (state && state->dibDc && state->width > 0 && state->height > 0 && hdc) {
+            BitBlt(hdc, 0, 0, state->width, state->height, state->dibDc, 0, 0, SRCCOPY);
+        }
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    if (msg == WM_NCDESTROY) {
+        auto* state = reinterpret_cast<WinHostPaintState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        delete state;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+void ensureWallpaperHostClassRegistered() {
+    static bool registered = false;
+    if (registered) return;
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = beycoWallpaperHostWndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = kBeycoWallpaperHostClass;
+    RegisterClassExW(&wc);
+    registered = true;
+}
 
 struct WallpaperHost {
     HWND parent = nullptr;       // Progman (Win11 24H2+ Raised Desktop) or sibling WorkerW (legacy)
@@ -161,30 +208,6 @@ bool isWindowBehindProgman(HWND hwnd) {
     return false;
 }
 
-// Returns true if any visible, non-minimized, non-topmost application window sits
-// BELOW hwnd and ABOVE Progman (meaning Wallpaper mode accidentally rose over an app).
-bool isWindowAboveAnyAppWindow(HWND hwnd) {
-    if (!hwnd) return false;
-    HWND progman = FindWindowW(L"Progman", nullptr);
-    if (!progman) return false;
-    for (HWND cur = GetWindow(hwnd, GW_HWNDNEXT); cur != nullptr; cur = GetWindow(cur, GW_HWNDNEXT)) {
-        if (cur == progman) {
-            return false;
-        }
-        if (!IsWindowVisible(cur) || IsIconic(cur)) {
-            continue;
-        }
-        const LONG_PTR ex = GetWindowLongPtrW(cur, GWL_EXSTYLE);
-        if ((ex & (WS_EX_TOPMOST | WS_EX_TOOLWINDOW)) != 0) {
-            continue;
-        }
-        RECT r{};
-        if (GetWindowRect(cur, &r) && (r.right - r.left) > 32 && (r.bottom - r.top) > 32) {
-            return true;
-        }
-    }
-    return false;
-}
 
 void setWindowsOpenGLAlpha(HWND hwnd, bool enabled) {
     if (!hwnd) return;
@@ -312,6 +335,7 @@ CanvasWindow::CanvasWindow(AudioCapture* audio)
 CanvasWindow::~CanvasWindow() {
     m_timer.stop();
 #ifdef _WIN32
+    destroyWinRaisedDesktopHost();
     if (m_winWallpaperParent) {
         HWND hwnd = reinterpret_cast<HWND>(winId());
         HWND parent = reinterpret_cast<HWND>(m_winWallpaperParent);
@@ -334,6 +358,9 @@ CanvasWindow::~CanvasWindow() {
     }
     if (m_glReady && context()) {
         makeCurrent();
+#ifdef _WIN32
+        releaseWinRaisedDesktopBuffers();
+#endif
         for (auto& style : m_styles) {
             style->release(*this);
         }
@@ -372,6 +399,9 @@ void CanvasWindow::setBarCount(int barCount) {
 
 void CanvasWindow::setOpacityPercent(int opacityPercent) {
     m_bgOpacity = std::clamp(opacityPercent, 20, 100) / 100.0f;
+#ifdef _WIN32
+    updateWinRaisedDesktopOpacity();
+#endif
     m_forceRedraw = true;
     updateTimerCadence(false);
     requestUpdate();
@@ -444,8 +474,10 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         // attach to WorkerW inside the running event loop (same path that works on monitor switch!).
         if (useWallpaper) {
             m_pendingWinWallpaperAttach = true;
+            setGeometry(QRect(targetRect.topLeft(), QSize(1, 1)));
+        } else {
+            setGeometry(targetRect);
         }
-        setGeometry(targetRect);
         show();
     } else {
         if (screen() != targetScreen) {
@@ -493,58 +525,63 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         if (useWallpaper) {
             const WallpaperHost host = resolveWindowsWallpaperHost();
 
-            // On Windows 11 24H2 / 25H2 / 26H2 ("Raised Desktop"), Progman has WS_EX_NOREDIRECTIONBITMAP.
-            // Hardware WGL OpenGL SwapBuffers() cannot be composited by DWM on a WS_CHILD of a
-            // WS_EX_NOREDIRECTIONBITMAP parent (neither with nor without WS_EX_LAYERED), causing the
-            // canvas to go completely blank/invisible as soon as SetParent() is called.
-            // Instead, run as a zero-copy, click-through (WS_EX_TRANSPARENT), non-activating top-level
-            // surface with DWM per-pixel alpha, Z-ordered directly above Progman (behind all normal apps).
-            if (host.raisedDesktop) {
-                m_pendingWinWallpaperAttach = false;
+            // On Windows 11 24H2 / 25H2 / 26H2 ("Raised Desktop"), Progman has WS_EX_NOREDIRECTIONBITMAP
+            // and hosts SHELLDLL_DefView (child[0], desktop icons) and WorkerW (child[2], static wallpaper).
+            // Hardware WGL SwapBuffers() cannot composite onto a Progman child, whereas a native
+            // WS_CHILD | WS_EX_LAYERED child (SetLayeredWindowAttributes + GDI BitBlt from an OpenGL
+            // FBO + async double-PBO) composites cleanly at child[1] STRICTLY BEHIND desktop icons and
+            // ABOVE the static wallpaper (100% identical to Ubuntu GNOME Wallpaper mode!).
+            if (host.raisedDesktop && host.parent) {
+                m_winRaisedDesktop = true;
+                m_winShellView = host.shellView;
+                m_winChildWorker = host.childWorker;
+
+                // Detach QOpenGLWindow from any legacy parent if needed
                 if (m_winWallpaperParent) {
                     HWND oldParent = reinterpret_cast<HWND>(m_winWallpaperParent);
                     SetParent(hwnd, nullptr);
                     InvalidateRect(oldParent, nullptr, TRUE);
                     m_winWallpaperParent = nullptr;
                 }
-                m_winShellView = host.shellView;
-                m_winChildWorker = host.childWorker;
-                m_winRaisedDesktop = true;
 
-                LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-                style = (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE;
-                SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+                // Wait for Qt's initial QExposeEvent -> initializeGL() so our OpenGL 3.3 context is ready.
+                // Keep the helper canvas tiny (1x1 transparent) during init so there is zero fullscreen flash!
+                if (!m_glReady) {
+                    m_pendingWinWallpaperAttach = true;
+                    LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+                    style = (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE;
+                    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
 
-                LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-                exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
-                exStyle &= ~(WS_EX_APPWINDOW | WS_EX_LAYERED);
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
-                setWindowsOpenGLAlpha(hwnd, true);
+                    LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                    exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
+                    exStyle &= ~(WS_EX_APPWINDOW | WS_EX_LAYERED);
+                    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
+                    setWindowsOpenGLAlpha(hwnd, true);
 
-                SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, physW, physH,
-                             SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-                UpdateWindow(hwnd);
-                if (m_debugLogging && m_logFile) {
-                    std::fprintf(m_logFile,
-                                 "# WIN: mode=wallpaper raisedDesktop=1 hwnd=%p rect=(%d,%d %dx%d) screen=%s\n",
-                                 static_cast<void*>(hwnd), physX, physY, physW, physH,
-                                 targetScreen->name().toUtf8().constData());
-                    std::fflush(m_logFile);
+                    SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, 1, 1,
+                                 SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+                    m_forceRedraw = true;
+                    requestUpdate();
+                    return;
                 }
-                // Qt's initial QShowEvent/expose can briefly raise a newly shown QWindow; re-sink after event loop settles
-                const int seq = ++m_screenSwitchSeq;
-                QTimer::singleShot(120, this, [this, seq]() {
-                    if (seq != m_screenSwitchSeq || !m_wallpaperModeEnabled || m_winWallpaperParent) {
-                        return;
+
+                m_pendingWinWallpaperAttach = false;
+                if (ensureWinRaisedDesktopHost(host.parent, host.shellView, host.childWorker,
+                                               physX, physY, physW, physH)) {
+                    // Hide the top-level QOpenGLWindow; its WGL context stays alive for offscreen FBO rendering!
+                    ShowWindow(hwnd, SW_HIDE);
+                    if (m_debugLogging && m_logFile) {
+                        std::fprintf(m_logFile,
+                                     "# WIN: mode=wallpaper raisedDesktop=1 hostHwnd=%p progman=%p shellView=%p rect=(%d,%d %dx%d) screen=%s\n",
+                                     m_winWallpaperHost, static_cast<void*>(host.parent), static_cast<void*>(host.shellView),
+                                     physX, physY, physW, physH,
+                                     targetScreen->name().toUtf8().constData());
+                        std::fflush(m_logFile);
                     }
-                    if (HWND h = reinterpret_cast<HWND>(winId())) {
-                        SetWindowPos(h, insertAfterAboveProgman(h), 0, 0, 0, 0,
-                                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                    }
-                });
-                m_forceRedraw = true;
-                requestUpdate();
-                return;
+                    m_forceRedraw = true;
+                    presentWinRaisedDesktopFrame();
+                    return;
+                }
             }
 
             // Legacy Windows 10 / Windows 11 pre-24H2: attach to the top-level sibling WorkerW.
@@ -635,6 +672,7 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
 
         // Standalone Desktop Window mode (detached from wallpaper host, interactive right-click)
         m_pendingWinWallpaperAttach = false;
+        destroyWinRaisedDesktopHost();
         if (m_winWallpaperParent) {
             HWND oldParent = reinterpret_cast<HWND>(m_winWallpaperParent);
             SetParent(hwnd, nullptr);
@@ -801,7 +839,8 @@ void CanvasWindow::initializeGL() {
 #ifdef _WIN32
     if (m_pendingWinWallpaperAttach && m_wallpaperModeEnabled && m_currentScreen) {
         const int seq = ++m_screenSwitchSeq;
-        QTimer::singleShot(120, this, [this, seq]() {
+        const int delayMs = m_winRaisedDesktop ? 20 : 120;
+        QTimer::singleShot(delayMs, this, [this, seq]() {
             if (seq != m_screenSwitchSeq || !m_pendingWinWallpaperAttach ||
                 !m_wallpaperModeEnabled || !m_currentScreen) {
                 return;
@@ -838,27 +877,45 @@ void CanvasWindow::updateTimerCadence(bool idle) {
 
 void CanvasWindow::onTick() {
 #ifdef _WIN32
-    if (m_glReady && !m_winWallpaperParent && m_winZOrderClock.elapsed() >= 500) {
+    const bool usingRaisedHost = (m_wallpaperModeEnabled && m_winWallpaperHost != nullptr);
+    if (m_glReady && m_winZOrderClock.elapsed() >= 500) {
         m_winZOrderClock.restart();
-        if (HWND hwnd = reinterpret_cast<HWND>(winId())) {
-            if (m_wallpaperModeEnabled) {
-                if (IsIconic(hwnd)) {
-                    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        if (usingRaisedHost) {
+            HWND hostHwnd = reinterpret_cast<HWND>(m_winWallpaperHost);
+            HWND progman = FindWindowW(L"Progman", nullptr);
+            if (!IsWindow(hostHwnd) || !progman || GetParent(hostHwnd) != progman) {
+                if (m_currentScreen) {
+                    applyScreen(m_currentScreen, m_currentScreenIndex);
                 }
-                if (isWindowBehindProgman(hwnd) || isWindowAboveAnyAppWindow(hwnd)) {
+            } else {
+                HWND shellView = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
+                HWND childWorker = FindWindowExW(progman, nullptr, L"WorkerW", nullptr);
+                if (shellView && GetWindow(shellView, GW_HWNDNEXT) != hostHwnd) {
+                    SetWindowPos(hostHwnd, shellView, 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                }
+                if (childWorker && GetWindow(hostHwnd, GW_HWNDNEXT) != childWorker) {
+                    SetWindowPos(childWorker, hostHwnd, 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+            }
+        } else if (!m_winWallpaperParent && !m_wallpaperModeEnabled) {
+            if (HWND hwnd = reinterpret_cast<HWND>(winId())) {
+                if (isWindowBehindProgman(hwnd)) {
                     SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), 0, 0, 0, 0,
                                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 }
-            } else if (isWindowBehindProgman(hwnd)) {
-                SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), 0, 0, 0, 0,
-                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
         }
     }
-#endif
+    if (!m_glReady || (!usingRaisedHost && !isExposed())) {
+        return;
+    }
+#else
     if (!isExposed() || !m_glReady) {
         return;
     }
+#endif
 
     const float dt = std::clamp(m_frameClock.restart() / 1000.0f, 0.004f, 0.1f);
     m_lastDt = dt;
@@ -978,6 +1035,12 @@ void CanvasWindow::onTick() {
 
     updateTimerCadence(false);
     m_forceRedraw = false;
+#ifdef _WIN32
+    if (usingRaisedHost) {
+        presentWinRaisedDesktopFrame();
+        return;
+    }
+#endif
     requestUpdate();
 }
 
@@ -1069,6 +1132,280 @@ bool CanvasWindow::nativeEvent(const QByteArray& eventType, void* message, qintp
         }
     }
     return QOpenGLWindow::nativeEvent(eventType, message, result);
+}
+
+bool CanvasWindow::ensureWinRaisedDesktopHost(void* progmanPtr, void* shellViewPtr, void* childWorkerPtr,
+                                              int physX, int physY, int physW, int physH) {
+    HWND progman = reinterpret_cast<HWND>(progmanPtr);
+    HWND shellView = reinterpret_cast<HWND>(shellViewPtr);
+    HWND childWorker = reinterpret_cast<HWND>(childWorkerPtr);
+    if (!progman || physW <= 0 || physH <= 0) {
+        return false;
+    }
+
+    ensureWallpaperHostClassRegistered();
+
+    RECT rc{physX, physY, physX + physW, physY + physH};
+    MapWindowPoints(nullptr, progman, reinterpret_cast<LPPOINT>(&rc), 2);
+    const int clientX = rc.left;
+    const int clientY = rc.top;
+    const int clientW = std::max(1, static_cast<int>(rc.right - rc.left));
+    const int clientH = std::max(1, static_cast<int>(rc.bottom - rc.top));
+
+    HWND hostHwnd = reinterpret_cast<HWND>(m_winWallpaperHost);
+    if (!hostHwnd || !IsWindow(hostHwnd) || GetParent(hostHwnd) != progman) {
+        destroyWinRaisedDesktopHost();
+        hostHwnd = CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+            kBeycoWallpaperHostClass,
+            L"BeycoWallpaper",
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+            clientX, clientY, clientW, clientH,
+            progman, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (!hostHwnd) {
+            return false;
+        }
+        auto* state = new WinHostPaintState{};
+        SetWindowLongPtrW(hostHwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(state));
+        m_winWallpaperHost = hostHwnd;
+    } else {
+        // Erase previous monitor footprint when switching monitors
+        InvalidateRect(progman, nullptr, TRUE);
+    }
+
+    updateWinRaisedDesktopOpacity();
+
+    HWND insertAfter = shellView ? shellView : HWND_TOP;
+    SetWindowPos(hostHwnd, insertAfter, clientX, clientY, clientW, clientH,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    if (childWorker) {
+        SetWindowPos(childWorker, hostHwnd, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    return true;
+}
+
+void CanvasWindow::destroyWinRaisedDesktopHost() {
+    if (m_winWallpaperHost) {
+        HWND hostHwnd = reinterpret_cast<HWND>(m_winWallpaperHost);
+        HWND parent = IsWindow(hostHwnd) ? GetParent(hostHwnd) : nullptr;
+        if (IsWindow(hostHwnd)) {
+            DestroyWindow(hostHwnd);
+        }
+        if (parent) {
+            InvalidateRect(parent, nullptr, TRUE);
+        }
+        m_winWallpaperHost = nullptr;
+    }
+    if (m_glReady && context()) {
+        makeCurrent();
+        releaseWinRaisedDesktopBuffers();
+        doneCurrent();
+    } else {
+        if (m_winDibDc) {
+            if (m_winDibOldBitmap) {
+                SelectObject(static_cast<HDC>(m_winDibDc), static_cast<HGDIOBJ>(m_winDibOldBitmap));
+                m_winDibOldBitmap = nullptr;
+            }
+            if (m_winDibBitmap) {
+                DeleteObject(static_cast<HGDIOBJ>(m_winDibBitmap));
+                m_winDibBitmap = nullptr;
+            }
+            DeleteDC(static_cast<HDC>(m_winDibDc));
+            m_winDibDc = nullptr;
+            m_winDibBits = nullptr;
+        }
+    }
+    m_winHostW = 0;
+    m_winHostH = 0;
+}
+
+void CanvasWindow::updateWinRaisedDesktopOpacity() {
+    if (!m_winWallpaperHost) return;
+    HWND hostHwnd = reinterpret_cast<HWND>(m_winWallpaperHost);
+    if (!IsWindow(hostHwnd)) return;
+    const BYTE alpha = static_cast<BYTE>(
+        std::clamp(static_cast<int>(std::lround(m_bgOpacity * 255.0f)), 51, 255));
+    SetLayeredWindowAttributes(hostHwnd, 0, alpha, LWA_ALPHA);
+}
+
+bool CanvasWindow::ensureWinRaisedDesktopBuffers(int w, int h) {
+    if (w <= 0 || h <= 0) return false;
+    if (m_winFbo != 0 && m_winDibBitmap != nullptr && m_winHostW == w && m_winHostH == h) {
+        return true;
+    }
+
+    releaseWinRaisedDesktopBuffers();
+
+    glGenFramebuffers(1, &m_winFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_winFbo);
+    glGenTextures(1, &m_winFboTex);
+    glBindTexture(GL_TEXTURE_2D, m_winFboTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_winFboTex, 0);
+    const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        releaseWinRaisedDesktopBuffers();
+        return false;
+    }
+
+    const GLsizeiptr byteSize = static_cast<GLsizeiptr>(w) * static_cast<GLsizeiptr>(h) * 4;
+    glGenBuffers(2, m_winPbo);
+    for (int i = 0; i < 2; ++i) {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, m_winPbo[i]);
+        glBufferData(GL_PIXEL_PACK_BUFFER, byteSize, nullptr, GL_STREAM_READ);
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    m_winPboIndex = 0;
+    m_winPboPrimed = false;
+
+    HDC screenDc = GetDC(nullptr);
+    HDC memDc = CreateCompatibleDC(screenDc);
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = w;
+    bmi.bmiHeader.biHeight = h; // Positive = bottom-up, matches OpenGL glReadPixels origin directly!
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP dib = CreateDIBSection(memDc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    ReleaseDC(nullptr, screenDc);
+    if (!dib || !bits) {
+        if (dib) DeleteObject(dib);
+        if (memDc) DeleteDC(memDc);
+        releaseWinRaisedDesktopBuffers();
+        return false;
+    }
+
+    HGDIOBJ oldBmp = SelectObject(memDc, dib);
+    m_winDibDc = memDc;
+    m_winDibBitmap = dib;
+    m_winDibOldBitmap = oldBmp;
+    m_winDibBits = bits;
+    m_winHostW = w;
+    m_winHostH = h;
+
+    if (m_winWallpaperHost && IsWindow(reinterpret_cast<HWND>(m_winWallpaperHost))) {
+        auto* state = reinterpret_cast<WinHostPaintState*>(
+            GetWindowLongPtrW(reinterpret_cast<HWND>(m_winWallpaperHost), GWLP_USERDATA));
+        if (state) {
+            state->dibDc = memDc;
+            state->width = w;
+            state->height = h;
+        }
+    }
+    return true;
+}
+
+void CanvasWindow::releaseWinRaisedDesktopBuffers() {
+    if (m_winWallpaperHost && IsWindow(reinterpret_cast<HWND>(m_winWallpaperHost))) {
+        auto* state = reinterpret_cast<WinHostPaintState*>(
+            GetWindowLongPtrW(reinterpret_cast<HWND>(m_winWallpaperHost), GWLP_USERDATA));
+        if (state) {
+            state->dibDc = nullptr;
+            state->width = 0;
+            state->height = 0;
+        }
+    }
+    if (m_winPbo[0] || m_winPbo[1]) {
+        glDeleteBuffers(2, m_winPbo);
+        m_winPbo[0] = 0;
+        m_winPbo[1] = 0;
+    }
+    if (m_winFboTex) {
+        glDeleteTextures(1, &m_winFboTex);
+        m_winFboTex = 0;
+    }
+    if (m_winFbo) {
+        glDeleteFramebuffers(1, &m_winFbo);
+        m_winFbo = 0;
+    }
+    m_winPboIndex = 0;
+    m_winPboPrimed = false;
+
+    if (m_winDibDc) {
+        if (m_winDibOldBitmap) {
+            SelectObject(static_cast<HDC>(m_winDibDc), static_cast<HGDIOBJ>(m_winDibOldBitmap));
+            m_winDibOldBitmap = nullptr;
+        }
+        if (m_winDibBitmap) {
+            DeleteObject(static_cast<HGDIOBJ>(m_winDibBitmap));
+            m_winDibBitmap = nullptr;
+        }
+        DeleteDC(static_cast<HDC>(m_winDibDc));
+        m_winDibDc = nullptr;
+        m_winDibBits = nullptr;
+    }
+}
+
+void CanvasWindow::presentWinRaisedDesktopFrame() {
+    if (!m_glReady || m_styles.empty() || !m_winWallpaperHost || !context()) {
+        return;
+    }
+    HWND hostHwnd = reinterpret_cast<HWND>(m_winWallpaperHost);
+    if (!IsWindow(hostHwnd)) {
+        return;
+    }
+    RECT rc{};
+    if (!GetClientRect(hostHwnd, &rc)) {
+        return;
+    }
+    const int w = std::max(1, static_cast<int>(rc.right - rc.left));
+    const int h = std::max(1, static_cast<int>(rc.bottom - rc.top));
+
+    makeCurrent();
+    if (!ensureWinRaisedDesktopBuffers(w, h)) {
+        doneCurrent();
+        return;
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, m_winFbo);
+    glViewport(0, 0, w, h);
+
+    RenderFrame frame;
+    frame.width = static_cast<float>(w);
+    frame.height = static_cast<float>(h);
+    // Overall wallpaper translucency is handled cleanly by DWM via SetLayeredWindowAttributes(LWA_ALPHA)
+    frame.bgOpacity = 1.0f;
+    frame.dtSeconds = m_lastDt;
+    frame.barCount = m_barCount;
+    frame.levels = m_analyzer.levels().data();
+    frame.targets = m_analyzer.targets().data();
+    frame.leftLevels = m_analyzer.leftLevels().data();
+    frame.rightLevels = m_analyzer.rightLevels().data();
+    frame.leftTargets = m_analyzer.leftTargets().data();
+    frame.rightTargets = m_analyzer.rightTargets().data();
+
+    m_styles[static_cast<std::size_t>(m_styleIndex)]->render(*this, m_shader, frame);
+
+    const int writeIdx = m_winPboIndex;
+    const int readIdx = 1 - m_winPboIndex;
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, m_winPbo[writeIdx]);
+    glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, nullptr);
+
+    const int mapIdx = m_winPboPrimed ? readIdx : writeIdx;
+    m_winPboPrimed = true;
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, m_winPbo[mapIdx]);
+    if (const void* mapped = glMapBuffer(GL_PIXEL_PACK_BUFFER, GL_READ_ONLY)) {
+        std::memcpy(m_winDibBits, mapped,
+                    static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4);
+        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+        RedrawWindow(hostHwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+    }
+
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    m_winPboIndex = readIdx;
+    doneCurrent();
+    ++m_debugPaintTicks;
 }
 #endif
 
