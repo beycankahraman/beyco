@@ -6,10 +6,20 @@
 #include <QCursor>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QHideEvent>
 #include <QKeyEvent>
 #include <QScreen>
 #include <QVBoxLayout>
 #include <algorithm>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace beyco {
 
@@ -17,7 +27,14 @@ ControlPopup::ControlPopup(QWidget* parent)
     : QWidget(parent) {
     setObjectName(QStringLiteral("BeycoControlPopup"));
     setWindowTitle(QStringLiteral("Beyco Controls"));
+#ifdef _WIN32
+    // Qt::Popup guarantees click-outside dismissal on Windows even when clicking the
+    // taskbar, desktop, or another app (whereas Qt::Tool fails to deactivate if Windows
+    // blocks SetForegroundWindow for a background tray-triggered process).
+    setWindowFlags(Qt::Popup | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+#else
     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+#endif
     setAttribute(Qt::WA_TranslucentBackground, true);
     setFixedWidth(456);
 
@@ -291,11 +308,29 @@ void ControlPopup::showNearCursor() {
     show();
     raise();
     activateWindow();
+#ifdef _WIN32
+    // Ensure Windows grants foreground focus when opened from tray or non-activating canvas
+    if (HWND hwnd = reinterpret_cast<HWND>(winId())) {
+        HWND fg = GetForegroundWindow();
+        const DWORD fgTid = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
+        const DWORD curTid = GetCurrentThreadId();
+        const bool attached = (fgTid != 0 && fgTid != curTid) && AttachThreadInput(fgTid, curTid, TRUE);
+        SetForegroundWindow(hwnd);
+        SetActiveWindow(hwnd);
+        if (attached) {
+            AttachThreadInput(fgTid, curTid, FALSE);
+        }
+    }
+#endif
+}
+
+bool ControlPopup::wasRecentlyHidden(qint64 withinMs) const {
+    return m_hideClock.isValid() && m_hideClock.elapsed() < withinMs;
 }
 
 bool ControlPopup::event(QEvent* e) {
     // Clicking outside the popup automatically closes/hides it without stopping visualization!
-    if (e->type() == QEvent::WindowDeactivate) {
+    if (e->type() == QEvent::WindowDeactivate || e->type() == QEvent::ApplicationDeactivate) {
         hide();
     }
     return QWidget::event(e);
@@ -333,6 +368,11 @@ void ControlPopup::closeEvent(QCloseEvent* e) {
     // Clicking X hides only the control panel; visualization keeps running.
     e->ignore();
     hide();
+}
+
+void ControlPopup::hideEvent(QHideEvent* e) {
+    m_hideClock.restart();
+    QWidget::hideEvent(e);
 }
 
 } // namespace beyco

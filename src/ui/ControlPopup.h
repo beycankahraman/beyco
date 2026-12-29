@@ -3,6 +3,7 @@
 
 #include "audio/AudioCapture.h"
 
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QPushButton>
 #include <QWidget>
@@ -31,6 +32,7 @@ public:
     void updateModeText(bool wallpaperMode, bool bridgeAvailable);
 
     void showNearCursor();
+    bool wasRecentlyHidden(qint64 withinMs = 220) const;
 
 signals:
     void styleStep(int delta);
@@ -45,6 +47,7 @@ protected:
     bool event(QEvent* e) override;
     void keyPressEvent(QKeyEvent* e) override;
     void closeEvent(QCloseEvent* e) override;
+    void hideEvent(QHideEvent* e) override;
 
 private:
     struct StepRow {
@@ -63,6 +66,7 @@ private:
     StepRow m_modeRow;
     QLabel* m_permBanner = nullptr;
     QLabel* m_bridgeHint = nullptr;
+    QElapsedTimer m_hideClock;
 };
 
 } // namespace beyco

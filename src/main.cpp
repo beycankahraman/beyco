@@ -189,7 +189,7 @@ int main(int argc, char* argv[]) {
         syncAllUi();
         if (popup.isVisible()) {
             popup.hide();
-        } else {
+        } else if (!popup.wasRecentlyHidden()) {
             popup.showNearCursor();
         }
     };
