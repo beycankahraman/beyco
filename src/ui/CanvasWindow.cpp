@@ -582,6 +582,14 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                     presentWinRaisedDesktopFrame();
                     return;
                 }
+                if (m_debugLogging && m_logFile) {
+                    std::fprintf(m_logFile,
+                                 "# WIN: ensureWinRaisedDesktopHost FAILED (lastErr=%lu)\n",
+                                 static_cast<unsigned long>(GetLastError()));
+                    std::fflush(m_logFile);
+                }
+                // Do not fall through to legacy SetParent(QOpenGLWindow, Progman), which is blank on 24H2+
+                return;
             }
 
             // Legacy Windows 10 / Windows 11 pre-24H2: attach to the top-level sibling WorkerW.
@@ -1163,7 +1171,21 @@ bool CanvasWindow::ensureWinRaisedDesktopHost(void* progmanPtr, void* shellViewP
             clientX, clientY, clientW, clientH,
             progman, nullptr, GetModuleHandleW(nullptr), nullptr);
         if (!hostHwnd) {
-            return false;
+            // Fallback: create top-level WS_EX_LAYERED window first, then switch WS_CHILD + SetParent
+            hostHwnd = CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                kBeycoWallpaperHostClass,
+                L"BeycoWallpaper",
+                WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS,
+                physX, physY, clientW, clientH,
+                nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+            if (!hostHwnd) {
+                return false;
+            }
+            LONG_PTR st = GetWindowLongPtrW(hostHwnd, GWL_STYLE);
+            st = (st & ~WS_POPUP) | WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS;
+            SetWindowLongPtrW(hostHwnd, GWL_STYLE, st);
+            SetParent(hostHwnd, progman);
         }
         auto* state = new WinHostPaintState{};
         SetWindowLongPtrW(hostHwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(state));
@@ -1359,8 +1381,18 @@ void CanvasWindow::presentWinRaisedDesktopFrame() {
     const int w = std::max(1, static_cast<int>(rc.right - rc.left));
     const int h = std::max(1, static_cast<int>(rc.bottom - rc.top));
 
-    makeCurrent();
+    if (!context()->makeCurrent(this)) {
+        if (m_debugLogging && m_logFile) {
+            std::fprintf(m_logFile, "# WIN: context->makeCurrent failed during raised-desktop present\n");
+            std::fflush(m_logFile);
+        }
+        return;
+    }
     if (!ensureWinRaisedDesktopBuffers(w, h)) {
+        if (m_debugLogging && m_logFile) {
+            std::fprintf(m_logFile, "# WIN: ensureWinRaisedDesktopBuffers(%d,%d) failed\n", w, h);
+            std::fflush(m_logFile);
+        }
         doneCurrent();
         return;
     }

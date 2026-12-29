@@ -92,6 +92,7 @@ if(WIN32)
         ${BEYCO_COMMON_SOURCES}
         src/audio/AudioCapture_wasapi.cpp
         assets/beyco.rc
+        assets/beyco.manifest
     )
 else()
     add_executable(beyco
