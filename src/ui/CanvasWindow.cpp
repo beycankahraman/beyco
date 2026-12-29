@@ -474,14 +474,17 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                 m_winChildWorker = host.childWorker;
                 m_winRaisedDesktop = host.raisedDesktop;
 
-                // Per Microsoft Win32 SetParent rules: call SetParent FIRST, then update WS_CHILD/WS_POPUP!
-                if (GetParent(hwnd) != host.parent) {
-                    SetParent(hwnd, host.parent);
-                }
-
+                // Per Microsoft Win32 SetParent specification:
+                // When attaching a top-level window to a non-NULL parent, clear WS_POPUP and
+                // set WS_CHILD BEFORE calling SetParent; otherwise Windows keeps it as an owned
+                // popup window instead of a true child window.
                 LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
                 style = (style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE;
                 SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+
+                if (GetParent(hwnd) != host.parent) {
+                    SetParent(hwnd, host.parent);
+                }
 
                 LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
                 exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
