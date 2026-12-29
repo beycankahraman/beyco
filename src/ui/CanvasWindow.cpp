@@ -142,17 +142,24 @@ HWND insertAfterAboveProgman(HWND selfHwnd) {
     return aboveProgman ? aboveProgman : HWND_TOP;
 }
 
-void enableWindowsOpenGLAlpha(HWND hwnd) {
+void setWindowsOpenGLAlpha(HWND hwnd, bool enabled) {
     if (!hwnd) return;
-    // Unlock true DWM per-pixel alpha transparency for OpenGL windows without frosted blur
-    HRGN emptyRgn = CreateRectRgn(0, 0, -1, -1);
-    DWM_BLURBEHIND bb{};
-    bb.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
-    bb.fEnable = TRUE;
-    bb.hRgnBlur = emptyRgn;
-    DwmEnableBlurBehindWindow(hwnd, &bb);
-    if (emptyRgn) {
-        DeleteObject(emptyRgn);
+    // DwmEnableBlurBehindWindow is valid only for top-level windows; disable before WS_CHILD reparenting.
+    if (enabled) {
+        HRGN emptyRgn = CreateRectRgn(0, 0, -1, -1);
+        DWM_BLURBEHIND bb{};
+        bb.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
+        bb.fEnable = TRUE;
+        bb.hRgnBlur = emptyRgn;
+        DwmEnableBlurBehindWindow(hwnd, &bb);
+        if (emptyRgn) {
+            DeleteObject(emptyRgn);
+        }
+    } else {
+        DWM_BLURBEHIND bb{};
+        bb.dwFlags = DWM_BB_ENABLE;
+        bb.fEnable = FALSE;
+        DwmEnableBlurBehindWindow(hwnd, &bb);
     }
 }
 
@@ -400,8 +407,6 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
 
     HWND hwnd = reinterpret_cast<HWND>(winId());
     if (hwnd) {
-        enableWindowsOpenGLAlpha(hwnd);
-
         // Resolve exact physical monitor coordinates via Win32 MONITORINFOEXW (DPI-scaling proof!)
         MonitorRectQuery mq;
         mq.targetDevice = targetScreen->name().toStdWString();
@@ -431,8 +436,9 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
 
                 LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
                 exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
-                exStyle &= ~WS_EX_APPWINDOW;
+                exStyle &= ~(WS_EX_APPWINDOW | WS_EX_LAYERED);
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
+                setWindowsOpenGLAlpha(hwnd, true);
 
                 SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, physW, physH,
                              SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
@@ -474,6 +480,9 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                 m_winChildWorker = host.childWorker;
                 m_winRaisedDesktop = host.raisedDesktop;
 
+                // Disable top-level DWM blur-behind before switching to WS_CHILD
+                setWindowsOpenGLAlpha(hwnd, false);
+
                 // Per Microsoft Win32 SetParent specification:
                 // When attaching a top-level window to a non-NULL parent, clear WS_POPUP and
                 // set WS_CHILD BEFORE calling SetParent; otherwise Windows keeps it as an owned
@@ -482,14 +491,24 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                 style = (style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE;
                 SetWindowLongPtrW(hwnd, GWL_STYLE, style);
 
+                LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
+                if (host.raisedDesktop) {
+                    // Windows 11 24H2+ Raised Desktop requires WS_EX_LAYERED on Progman child
+                    // surfaces so DWM composites OpenGL frames cleanly under SHELLDLL_DefView.
+                    exStyle |= WS_EX_LAYERED;
+                } else {
+                    exStyle &= ~WS_EX_LAYERED;
+                }
+                exStyle &= ~WS_EX_APPWINDOW;
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
+                if (host.raisedDesktop) {
+                    SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+                }
+
                 if (GetParent(hwnd) != host.parent) {
                     SetParent(hwnd, host.parent);
                 }
-
-                LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-                exStyle |= (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
-                exStyle &= ~WS_EX_APPWINDOW;
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
 
                 RECT rc{physX, physY, physX + physW, physY + physH};
                 MapWindowPoints(nullptr, host.parent, reinterpret_cast<LPPOINT>(&rc), 2);
@@ -527,8 +546,9 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         SetWindowLongPtrW(hwnd, GWL_STYLE, style);
 
         LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        exStyle = (exStyle & ~(WS_EX_TRANSPARENT | WS_EX_APPWINDOW)) | WS_EX_TOOLWINDOW;
+        exStyle = (exStyle & ~(WS_EX_TRANSPARENT | WS_EX_APPWINDOW | WS_EX_LAYERED)) | WS_EX_TOOLWINDOW;
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
+        setWindowsOpenGLAlpha(hwnd, true);
 
         SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, physW, physH,
                      SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
