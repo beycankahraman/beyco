@@ -101,6 +101,7 @@ private:
     void* m_winChildWorker = nullptr;
     bool m_winRaisedDesktop = false;
     bool m_pendingWinWallpaperAttach = false;
+    QElapsedTimer m_winZOrderClock;
 #else
     QDBusServiceWatcher* m_bridgeWatcher = nullptr;
 #endif
