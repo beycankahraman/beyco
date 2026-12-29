@@ -9,6 +9,7 @@
 #ifndef _WIN32
 #include <QDBusServiceWatcher>
 #endif
+#include <QByteArray>
 #include <QElapsedTimer>
 #include <QOpenGLFunctions_3_3_Core>
 #include <QOpenGLWindow>
@@ -56,6 +57,9 @@ protected:
     void paintGL() override;
     void keyPressEvent(QKeyEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+#ifdef _WIN32
+    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
+#endif
 
 private slots:
     void onTick();

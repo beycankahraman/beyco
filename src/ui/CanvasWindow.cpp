@@ -127,6 +127,21 @@ BOOL CALLBACK findMonitorRectProc(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
     return TRUE;
 }
 
+// Returns the HWND insert-after handle that places a top-level window directly
+// ABOVE Progman (behind normal app windows, but never behind the desktop wallpaper).
+HWND insertAfterAboveProgman(HWND selfHwnd) {
+    HWND progman = FindWindowW(L"Progman", nullptr);
+    if (!progman) {
+        return HWND_BOTTOM;
+    }
+    HWND aboveProgman = GetWindow(progman, GW_HWNDPREV);
+    if (aboveProgman == selfHwnd) {
+        // Already sitting directly above Progman; look one slot higher so SetWindowPos stays put
+        aboveProgman = GetWindow(selfHwnd, GW_HWNDPREV);
+    }
+    return aboveProgman ? aboveProgman : HWND_TOP;
+}
+
 void enableWindowsOpenGLAlpha(HWND hwnd) {
     if (!hwnd) return;
     // Unlock true DWM per-pixel alpha transparency for OpenGL windows without frosted blur
@@ -152,9 +167,12 @@ CanvasWindow::CanvasWindow(AudioCapture* audio)
     setObjectName(QStringLiteral("BeycoCanvas"));
     setTitle(QStringLiteral("BeycoCanvas"));
 
-    // Frameless, borderless desktop canvas (stays on bottom on X11/Windows without stealing focus)
+    // Frameless, borderless desktop canvas.
+    // On Windows, omit Qt::WindowStaysOnBottomHint because Qt's QPA forces HWND_BOTTOM
+    // on every WM_WINDOWPOSCHANGING, which pushes top-level windows BEHIND Progman
+    // (desktop wallpaper) and pushes Progman children behind the static WorkerW layer.
 #ifdef _WIN32
-    setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnBottomHint | Qt::WindowDoesNotAcceptFocus);
+    setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
 #else
     setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnBottomHint);
 #endif
@@ -416,7 +434,7 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                 exStyle &= ~WS_EX_APPWINDOW;
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
 
-                SetWindowPos(hwnd, HWND_BOTTOM, physX, physY, physW, physH,
+                SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, physW, physH,
                              SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 
                 const int seq = ++m_screenSwitchSeq;
@@ -509,7 +527,7 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         exStyle = (exStyle & ~(WS_EX_TRANSPARENT | WS_EX_APPWINDOW)) | WS_EX_TOOLWINDOW;
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
 
-        SetWindowPos(hwnd, HWND_BOTTOM, physX, physY, physW, physH,
+        SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, physW, physH,
                      SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
 
@@ -873,5 +891,30 @@ void CanvasWindow::mousePressEvent(QMouseEvent* event) {
     }
     QOpenGLWindow::mousePressEvent(event);
 }
+
+#ifdef _WIN32
+bool CanvasWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr* result) {
+    if (message && (eventType == "windows_generic_MSG" || eventType == "windows_dispatcher_MSG")) {
+        auto* msg = static_cast<MSG*>(message);
+        if (msg->message == WM_WINDOWPOSCHANGING && msg->lParam) {
+            auto* wp = reinterpret_cast<WINDOWPOS*>(msg->lParam);
+            if (!(wp->flags & SWP_NOZORDER)) {
+                if (m_wallpaperModeEnabled && m_winWallpaperParent) {
+                    if (m_winRaisedDesktop && m_winShellView) {
+                        // Keep canvas sandwiched directly beneath SHELLDLL_DefView (above child WorkerW)
+                        wp->hwndInsertAfter = reinterpret_cast<HWND>(m_winShellView);
+                    } else {
+                        wp->hwndInsertAfter = HWND_TOP;
+                    }
+                } else if (!m_wallpaperModeEnabled && wp->hwndInsertAfter == HWND_BOTTOM) {
+                    // Never allow Desktop Window mode to drop behind Progman (desktop wallpaper)
+                    wp->hwndInsertAfter = insertAfterAboveProgman(msg->hwnd);
+                }
+            }
+        }
+    }
+    return QOpenGLWindow::nativeEvent(eventType, message, result);
+}
+#endif
 
 } // namespace beyco
