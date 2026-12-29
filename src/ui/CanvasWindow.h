@@ -92,7 +92,10 @@ private:
     int m_currentScreenIndex = 0;
     QScreen* m_currentScreen = nullptr;
 #ifdef _WIN32
-    void* m_winWorkerW = nullptr;
+    void* m_winWallpaperParent = nullptr;
+    void* m_winShellView = nullptr;
+    void* m_winChildWorker = nullptr;
+    bool m_winRaisedDesktop = false;
     bool m_pendingWinWallpaperAttach = false;
 #else
     QDBusServiceWatcher* m_bridgeWatcher = nullptr;

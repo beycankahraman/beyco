@@ -33,54 +33,77 @@
 namespace beyco {
 
 #ifdef _WIN32
+#ifndef WS_EX_NOREDIRECTIONBITMAP
+#define WS_EX_NOREDIRECTIONBITMAP 0x00200000L
+#endif
 namespace {
 
-struct WorkerWSearch {
-    HWND workerW = nullptr;
+struct WallpaperHost {
+    HWND parent = nullptr;       // Progman (Win11 24H2+ Raised Desktop) or sibling WorkerW (legacy)
+    HWND shellView = nullptr;    // SHELLDLL_DefView (desktop icons layer, sits directly above canvas)
+    HWND childWorker = nullptr;  // Progman's child WorkerW (static wallpaper layer, sits behind canvas)
+    bool raisedDesktop = false;
 };
 
-BOOL CALLBACK findWorkerWProc(HWND topHandle, LPARAM lParam) {
+BOOL CALLBACK findWallpaperHostProc(HWND topHandle, LPARAM lParam) {
     HWND shellView = FindWindowExW(topHandle, nullptr, L"SHELLDLL_DefView", nullptr);
     if (shellView != nullptr) {
-        auto* search = reinterpret_cast<WorkerWSearch*>(lParam);
-        // 1) Windows 11 24H2+ ("Raised Desktop"): WorkerW wallpaper layer is a direct child of Progman (topHandle)
+        auto* host = reinterpret_cast<WallpaperHost*>(lParam);
+        host->shellView = shellView;
+
+        // 1) Windows 11 24H2+ / 26H2 ("Raised Desktop"):
+        // Progman has WS_EX_NOREDIRECTIONBITMAP and hosts BOTH SHELLDLL_DefView and a child WorkerW.
+        // Parenting inside childWorker hides/clips OpenGL windows; instead parent directly to Progman
+        // and place the canvas in Z-order between SHELLDLL_DefView (above) and childWorker (below).
         HWND childWorker = FindWindowExW(topHandle, nullptr, L"WorkerW", nullptr);
-        if (childWorker != nullptr) {
-            search->workerW = childWorker;
+        const LONG_PTR topExStyle = GetWindowLongPtrW(topHandle, GWL_EXSTYLE);
+        if (childWorker != nullptr || (topExStyle & WS_EX_NOREDIRECTIONBITMAP) != 0) {
+            host->parent = topHandle;
+            host->childWorker = childWorker;
+            host->raisedDesktop = true;
             return FALSE;
         }
-        // 2) Windows 10 / Windows 11 pre-24H2: WorkerW is the top-level sibling immediately after SHELLDLL_DefView's parent
-        search->workerW = FindWindowExW(nullptr, topHandle, L"WorkerW", nullptr);
+
+        // 2) Windows 10 / Windows 11 pre-24H2:
+        // WorkerW is the top-level sibling immediately after SHELLDLL_DefView's parent.
+        host->parent = FindWindowExW(nullptr, topHandle, L"WorkerW", nullptr);
+        host->raisedDesktop = false;
         return FALSE;
     }
     return TRUE;
 }
 
-// Spawns and locates the desktop wallpaper WorkerW layer behind desktop icons
-// (supports both Windows 11 24H2+ child WorkerW and Windows 10/11 23H2 sibling WorkerW).
-HWND resolveWindowsWallpaperParent() {
+// Spawns and locates the desktop wallpaper host behind desktop icons
+// (supports both Windows 11 24H2+/26H2 Raised Desktop and Windows 10/11 pre-24H2 sibling WorkerW).
+WallpaperHost resolveWindowsWallpaperHost() {
+    WallpaperHost host;
     HWND progman = FindWindowW(L"Progman", nullptr);
     if (!progman) {
-        return nullptr;
+        return host;
     }
     DWORD_PTR result = 0;
     SendMessageTimeoutW(progman, 0x052C, 0xD, 0x1, SMTO_NORMAL, 1000, &result);
 
-    WorkerWSearch search;
-    EnumWindows(findWorkerWProc, reinterpret_cast<LPARAM>(&search));
-    if (search.workerW) {
-        return search.workerW;
+    EnumWindows(findWallpaperHostProc, reinterpret_cast<LPARAM>(&host));
+    if (host.parent) {
+        return host;
     }
 
-    // Fallback: trigger classic 0x052C (0, 0) variant and check Progman child directly
+    // Fallback: trigger classic 0x052C (0, 0) variant
     SendMessageTimeoutW(progman, 0x052C, 0, 0, SMTO_NORMAL, 1000, &result);
-    EnumWindows(findWorkerWProc, reinterpret_cast<LPARAM>(&search));
-    if (search.workerW) {
-        return search.workerW;
+    EnumWindows(findWallpaperHostProc, reinterpret_cast<LPARAM>(&host));
+    if (host.parent) {
+        return host;
     }
 
+    HWND shellView = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
     HWND childWorker = FindWindowExW(progman, nullptr, L"WorkerW", nullptr);
-    return childWorker ? childWorker : progman;
+    host.parent = progman;
+    host.shellView = shellView;
+    host.childWorker = childWorker;
+    host.raisedDesktop = (shellView != nullptr) ||
+                         ((GetWindowLongPtrW(progman, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP) != 0);
+    return host;
 }
 
 struct MonitorRectQuery {
@@ -217,17 +240,20 @@ CanvasWindow::CanvasWindow(AudioCapture* audio)
 CanvasWindow::~CanvasWindow() {
     m_timer.stop();
 #ifdef _WIN32
-    if (m_winWorkerW) {
+    if (m_winWallpaperParent) {
         HWND hwnd = reinterpret_cast<HWND>(winId());
-        HWND worker = reinterpret_cast<HWND>(m_winWorkerW);
+        HWND parent = reinterpret_cast<HWND>(m_winWallpaperParent);
         if (hwnd) {
             ShowWindow(hwnd, SW_HIDE);
             SetParent(hwnd, nullptr);
         }
-        if (worker) {
-            InvalidateRect(worker, nullptr, TRUE);
+        if (parent) {
+            InvalidateRect(parent, nullptr, TRUE);
         }
-        m_winWorkerW = nullptr;
+        m_winWallpaperParent = nullptr;
+        m_winShellView = nullptr;
+        m_winChildWorker = nullptr;
+        m_winRaisedDesktop = false;
     }
 #endif
     if (m_logFile) {
@@ -410,7 +436,7 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                         return;
                     }
                     HWND h = reinterpret_cast<HWND>(winId());
-                    HWND expectedParent = reinterpret_cast<HWND>(m_winWorkerW);
+                    HWND expectedParent = reinterpret_cast<HWND>(m_winWallpaperParent);
                     if (!h || !expectedParent || GetParent(h) != expectedParent) {
                         m_pendingWinWallpaperAttach = false;
                         applyScreen(m_currentScreen, m_currentScreenIndex);
@@ -423,13 +449,16 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
             }
 
             m_pendingWinWallpaperAttach = false;
-            HWND workerW = resolveWindowsWallpaperParent();
-            if (workerW && workerW != hwnd) {
-                m_winWorkerW = workerW;
+            const WallpaperHost host = resolveWindowsWallpaperHost();
+            if (host.parent && host.parent != hwnd) {
+                m_winWallpaperParent = host.parent;
+                m_winShellView = host.shellView;
+                m_winChildWorker = host.childWorker;
+                m_winRaisedDesktop = host.raisedDesktop;
 
                 // Per Microsoft Win32 SetParent rules: call SetParent FIRST, then update WS_CHILD/WS_POPUP!
-                if (GetParent(hwnd) != workerW) {
-                    SetParent(hwnd, workerW);
+                if (GetParent(hwnd) != host.parent) {
+                    SetParent(hwnd, host.parent);
                 }
 
                 LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -442,10 +471,17 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
 
                 RECT rc{physX, physY, physX + physW, physY + physH};
-                MapWindowPoints(nullptr, workerW, reinterpret_cast<LPPOINT>(&rc), 2);
-                SetWindowPos(hwnd, HWND_TOP, rc.left, rc.top,
+                MapWindowPoints(nullptr, host.parent, reinterpret_cast<LPPOINT>(&rc), 2);
+
+                HWND insertAfter = (host.raisedDesktop && host.shellView) ? host.shellView : HWND_TOP;
+                SetWindowPos(hwnd, insertAfter, rc.left, rc.top,
                              rc.right - rc.left, rc.bottom - rc.top,
                              SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+                if (host.raisedDesktop && host.childWorker) {
+                    // Keep the static wallpaper WorkerW behind our canvas while SHELLDLL_DefView stays on top
+                    SetWindowPos(host.childWorker, hwnd, 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
                 ShowWindow(hwnd, SW_SHOWNA);
                 UpdateWindow(hwnd);
                 m_forceRedraw = true;
@@ -454,13 +490,16 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
             }
         }
 
-        // Standalone Desktop Window mode (detached from WorkerW, interactive right-click)
+        // Standalone Desktop Window mode (detached from wallpaper host, interactive right-click)
         m_pendingWinWallpaperAttach = false;
-        if (m_winWorkerW) {
-            HWND oldWorker = reinterpret_cast<HWND>(m_winWorkerW);
+        if (m_winWallpaperParent) {
+            HWND oldParent = reinterpret_cast<HWND>(m_winWallpaperParent);
             SetParent(hwnd, nullptr);
-            InvalidateRect(oldWorker, nullptr, TRUE);
-            m_winWorkerW = nullptr;
+            InvalidateRect(oldParent, nullptr, TRUE);
+            m_winWallpaperParent = nullptr;
+            m_winShellView = nullptr;
+            m_winChildWorker = nullptr;
+            m_winRaisedDesktop = false;
         }
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
         style = (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE;
