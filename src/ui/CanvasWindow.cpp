@@ -128,27 +128,58 @@ BOOL CALLBACK findMonitorRectProc(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
 }
 
 // Returns the HWND insert-after handle that places a top-level window directly
-// ABOVE Progman (behind normal app windows, but never behind the desktop wallpaper).
+// ABOVE Progman (behind all normal app windows, but never behind the desktop wallpaper).
 HWND insertAfterAboveProgman(HWND selfHwnd) {
     HWND progman = FindWindowW(L"Progman", nullptr);
     if (!progman) {
         return HWND_BOTTOM;
     }
-    HWND aboveProgman = GetWindow(progman, GW_HWNDPREV);
-    if (aboveProgman == selfHwnd) {
-        // Already sitting directly above Progman; look one slot higher so SetWindowPos stays put
-        aboveProgman = GetWindow(selfHwnd, GW_HWNDPREV);
+    // Walk upward from Progman to find the lowest non-topmost sibling other than selfHwnd
+    HWND cur = GetWindow(progman, GW_HWNDPREV);
+    while (cur != nullptr) {
+        if (cur != selfHwnd) {
+            const LONG_PTR ex = GetWindowLongPtrW(cur, GWL_EXSTYLE);
+            if ((ex & WS_EX_TOPMOST) == 0) {
+                return cur;
+            }
+        }
+        cur = GetWindow(cur, GW_HWNDPREV);
     }
-    return aboveProgman ? aboveProgman : HWND_TOP;
+    return HWND_TOP;
 }
 
-// Walks the (typically 0..2) top-level windows below Progman to detect if hwnd dropped behind desktop.
+// Walks the top-level windows below Progman to detect if hwnd dropped behind desktop.
 bool isWindowBehindProgman(HWND hwnd) {
     if (!hwnd) return false;
     HWND progman = FindWindowW(L"Progman", nullptr);
     if (!progman) return false;
     for (HWND cur = GetWindow(progman, GW_HWNDNEXT); cur != nullptr; cur = GetWindow(cur, GW_HWNDNEXT)) {
         if (cur == hwnd) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Returns true if any visible, non-minimized, non-topmost application window sits
+// BELOW hwnd and ABOVE Progman (meaning Wallpaper mode accidentally rose over an app).
+bool isWindowAboveAnyAppWindow(HWND hwnd) {
+    if (!hwnd) return false;
+    HWND progman = FindWindowW(L"Progman", nullptr);
+    if (!progman) return false;
+    for (HWND cur = GetWindow(hwnd, GW_HWNDNEXT); cur != nullptr; cur = GetWindow(cur, GW_HWNDNEXT)) {
+        if (cur == progman) {
+            return false;
+        }
+        if (!IsWindowVisible(cur) || IsIconic(cur)) {
+            continue;
+        }
+        const LONG_PTR ex = GetWindowLongPtrW(cur, GWL_EXSTYLE);
+        if ((ex & (WS_EX_TOPMOST | WS_EX_TOOLWINDOW)) != 0) {
+            continue;
+        }
+        RECT r{};
+        if (GetWindowRect(cur, &r) && (r.right - r.left) > 32 && (r.bottom - r.top) > 32) {
             return true;
         }
     }
@@ -492,8 +523,25 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
 
                 SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, physW, physH,
                              SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-                ShowWindow(hwnd, SW_SHOWNA);
                 UpdateWindow(hwnd);
+                if (m_debugLogging && m_logFile) {
+                    std::fprintf(m_logFile,
+                                 "# WIN: mode=wallpaper raisedDesktop=1 hwnd=%p rect=(%d,%d %dx%d) screen=%s\n",
+                                 static_cast<void*>(hwnd), physX, physY, physW, physH,
+                                 targetScreen->name().toUtf8().constData());
+                    std::fflush(m_logFile);
+                }
+                // Qt's initial QShowEvent/expose can briefly raise a newly shown QWindow; re-sink after event loop settles
+                const int seq = ++m_screenSwitchSeq;
+                QTimer::singleShot(120, this, [this, seq]() {
+                    if (seq != m_screenSwitchSeq || !m_wallpaperModeEnabled || m_winWallpaperParent) {
+                        return;
+                    }
+                    if (HWND h = reinterpret_cast<HWND>(winId())) {
+                        SetWindowPos(h, insertAfterAboveProgman(h), 0, 0, 0, 0,
+                                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                    }
+                });
                 m_forceRedraw = true;
                 requestUpdate();
                 return;
@@ -601,14 +649,20 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         SetWindowLongPtrW(hwnd, GWL_STYLE, style);
 
         LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        exStyle = (exStyle & ~(WS_EX_TRANSPARENT | WS_EX_APPWINDOW | WS_EX_LAYERED)) | WS_EX_TOOLWINDOW;
+        exStyle = (exStyle & ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED)) | WS_EX_APPWINDOW;
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle);
         setWindowsOpenGLAlpha(hwnd, true);
 
-        SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, physW, physH,
+        SetWindowPos(hwnd, HWND_NOTOPMOST, physX, physY, physW, physH,
                      SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-        ShowWindow(hwnd, SW_SHOWNA);
         UpdateWindow(hwnd);
+        if (m_debugLogging && m_logFile) {
+            std::fprintf(m_logFile,
+                         "# WIN: mode=desktop hwnd=%p rect=(%d,%d %dx%d) screen=%s\n",
+                         static_cast<void*>(hwnd), physX, physY, physW, physH,
+                         targetScreen->name().toUtf8().constData());
+            std::fflush(m_logFile);
+        }
     } else {
         setGeometry(targetRect);
     }
@@ -787,10 +841,15 @@ void CanvasWindow::onTick() {
     if (m_glReady && !m_winWallpaperParent && m_winZOrderClock.elapsed() >= 500) {
         m_winZOrderClock.restart();
         if (HWND hwnd = reinterpret_cast<HWND>(winId())) {
-            if (IsIconic(hwnd)) {
-                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            }
-            if (isWindowBehindProgman(hwnd)) {
+            if (m_wallpaperModeEnabled) {
+                if (IsIconic(hwnd)) {
+                    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                }
+                if (isWindowBehindProgman(hwnd) || isWindowAboveAnyAppWindow(hwnd)) {
+                    SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                }
+            } else if (isWindowBehindProgman(hwnd)) {
                 SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), 0, 0, 0, 0,
                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
@@ -994,11 +1053,16 @@ bool CanvasWindow::nativeEvent(const QByteArray& eventType, void* message, qintp
         if (msg->message == WM_WINDOWPOSCHANGING && msg->lParam) {
             auto* wp = reinterpret_cast<WINDOWPOS*>(msg->lParam);
             if (!(wp->flags & SWP_NOZORDER)) {
-                if (m_wallpaperModeEnabled && m_winWallpaperParent) {
-                    wp->hwndInsertAfter = HWND_TOP;
+                if (m_wallpaperModeEnabled) {
+                    if (m_winWallpaperParent) {
+                        wp->hwndInsertAfter = HWND_TOP;
+                    } else {
+                        // Raised Desktop Wallpaper mode: ALWAYS stay directly above Progman
+                        // and strictly below every normal application window.
+                        wp->hwndInsertAfter = insertAfterAboveProgman(msg->hwnd);
+                    }
                 } else if (wp->hwndInsertAfter == HWND_BOTTOM) {
-                    // Never allow top-level canvas (Raised Desktop Wallpaper or Desktop Window)
-                    // to drop behind Progman (the desktop wallpaper).
+                    // Desktop Window mode: behave like a normal app window, never behind Progman.
                     wp->hwndInsertAfter = insertAfterAboveProgman(msg->hwnd);
                 }
             }
