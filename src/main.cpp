@@ -25,6 +25,12 @@ int findScreenIndex(const QList<QScreen*>& screens, const QString& savedName) {
                 return i;
             }
         }
+        // Fallback: match monitor model name (e.g. configs storing EDID model like "GB-27F165FF")
+        for (int i = 0; i < screens.size(); ++i) {
+            if (!screens[i]->model().isEmpty() && screens[i]->model() == savedName) {
+                return i;
+            }
+        }
     }
     return 0;
 }

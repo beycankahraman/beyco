@@ -400,9 +400,13 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         }
         setGeometry(targetRect);
         show();
-    } else if (!useWallpaper) {
-        setScreen(targetScreen);
-        setWindowState(Qt::WindowNoState);
+    } else {
+        if (screen() != targetScreen) {
+            setScreen(targetScreen);
+        }
+        if (!useWallpaper) {
+            setWindowState(Qt::WindowNoState);
+        }
     }
 
     HWND hwnd = reinterpret_cast<HWND>(winId());
@@ -417,6 +421,21 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
         int physY = static_cast<int>(std::lround(targetRect.y() * dpr));
         int physW = std::max(1, static_cast<int>(std::lround(targetRect.width() * dpr)));
         int physH = std::max(1, static_cast<int>(std::lround(targetRect.height() * dpr)));
+        if (!mq.found) {
+            // Fallback when QScreen::name() does not match Win32 GDI device name (e.g. EDID model name)
+            POINT pt{
+                static_cast<LONG>(std::lround((targetRect.x() + targetRect.width() / 2.0) * dpr)),
+                static_cast<LONG>(std::lround((targetRect.y() + targetRect.height() / 2.0) * dpr))
+            };
+            if (HMONITOR hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST)) {
+                MONITORINFOEXW mi{};
+                mi.cbSize = sizeof(mi);
+                if (GetMonitorInfoW(hMon, &mi)) {
+                    mq.rect = useWallpaper ? mi.rcMonitor : mi.rcWork;
+                    mq.found = true;
+                }
+            }
+        }
         if (mq.found) {
             physX = mq.rect.left;
             physY = mq.rect.top;
@@ -552,9 +571,12 @@ void CanvasWindow::applyScreen(QScreen* targetScreen, int screenIndex) {
 
         SetWindowPos(hwnd, insertAfterAboveProgman(hwnd), physX, physY, physW, physH,
                      SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        ShowWindow(hwnd, SW_SHOWNA);
+        UpdateWindow(hwnd);
+    } else {
+        setGeometry(targetRect);
     }
 
-    setGeometry(targetRect);
     m_forceRedraw = true;
     requestUpdate();
     return;
